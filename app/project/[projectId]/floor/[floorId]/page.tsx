@@ -43,6 +43,7 @@ import { BackButton } from "@/components/back-button";
 import { unitRooms } from "@/lib/tags";
 import { readPref, writePref } from "@/lib/local-pref";
 import { useRemoteVersion } from "@/lib/sync-events";
+import { recallScreen, rememberScreen } from "@/lib/screen-cache";
 
 const REMOTE_TABLES_FLOOR = ["projects", "floors", "units", "windows", "deficiencies"] as const;
 
@@ -54,6 +55,12 @@ interface FloorPageData {
   floor: Floor | null;
   units: Unit[];
   windowsByUnit: Map<string, WindowRecord[]>;
+}
+
+/** The floor as last drawn — see lib/screen-cache. */
+interface FloorScreen extends FloorPageData {
+  deficiencies: Deficiency[];
+  mode: FloorMode;
 }
 
 /** Pure data load (no state writes) shared by the mount effect and the
@@ -75,10 +82,16 @@ export default function FloorPage() {
   const { projectId, floorId } = useParams<{ projectId: string; floorId: string }>();
   const router = useRouter();
 
-  const [project, setProject] = useState<Project | null>(null);
-  const [floor, setFloor] = useState<Floor | null>(null);
-  const [units, setUnits] = useState<Unit[]>([]);
-  const [windowsByUnit, setWindowsByUnit] = useState<Map<string, WindowRecord[]>>(new Map());
+  // What this floor showed last time, so Back draws it at once (and at the
+  // same scroll position) instead of "Loading…" — see lib/screen-cache.
+  const screenKey = `floor:${floorId}`;
+  const [remembered] = useState(() => recallScreen<FloorScreen>(screenKey));
+  const [project, setProject] = useState<Project | null>(remembered?.project ?? null);
+  const [floor, setFloor] = useState<Floor | null>(remembered?.floor ?? null);
+  const [units, setUnits] = useState<Unit[]>(remembered?.units ?? []);
+  const [windowsByUnit, setWindowsByUnit] = useState<Map<string, WindowRecord[]>>(
+    remembered?.windowsByUnit ?? new Map()
+  );
   const [editingDefaults, setEditingDefaults] = useState(false);
   const [addingUnit, setAddingUnit] = useState(false);
   const [newUnitNumber, setNewUnitNumber] = useState("");
@@ -100,9 +113,9 @@ export default function FloorPage() {
   >(null);
   const warningPanelRef = useRef<HTMLDivElement>(null);
   const [noteUnitId, setNoteUnitId] = useState<string | null>(null);
-  const [mode, setMode] = useState<FloorMode>("measure");
+  const [mode, setMode] = useState<FloorMode>(remembered?.mode ?? "measure");
   const [installSheetUnitId, setInstallSheetUnitId] = useState<string | null>(null);
-  const [deficiencies, setDeficiencies] = useState<Deficiency[]>([]);
+  const [deficiencies, setDeficiencies] = useState<Deficiency[]>(remembered?.deficiencies ?? []);
   const remote = useRemoteVersion(REMOTE_TABLES_FLOOR);
 
   useEffect(() => {
@@ -132,6 +145,10 @@ export default function FloorPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (stored === "measure" || stored === "install") setMode(stored);
   }, [floorId]);
+
+  useEffect(() => {
+    if (floor) rememberScreen<FloorScreen>(screenKey, { project, floor, units, windowsByUnit, deficiencies, mode });
+  }, [screenKey, project, floor, units, windowsByUnit, deficiencies, mode]);
 
   function selectMode(next: FloorMode) {
     setMode(next);

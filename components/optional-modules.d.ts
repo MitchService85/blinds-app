@@ -25,4 +25,5 @@ declare module "@/lib/sync" {
   };
   export function forceSync(): Promise<void>;
   export function isSyncConfigured(): boolean;
+  export function start(): void;
 }

@@ -35,7 +35,7 @@ describe("sync engine (unconfigured / local-only)", () => {
   });
 
   it("pullSince resolves without throwing or hitting the network", async () => {
-    await expect(pullSince()).resolves.toBeUndefined();
+    await expect(pullSince()).resolves.toEqual([]);
   });
 
   it("signInWithEmail reports a clear error instead of calling Supabase", async () => {

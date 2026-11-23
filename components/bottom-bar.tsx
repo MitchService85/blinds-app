@@ -34,9 +34,17 @@ interface BottomBarProps {
  * floating safe here, since an iOS keyboard cannot strand a bar that isn't
  * rendered.
  */
+/**
+ * The height each kind of bar last measured, so the next screen reserves the
+ * right room from its first frame. Starting from 0 made every page a bar
+ * shorter than it would be a moment later, which is exactly the gap Back
+ * needs when it returns you to the bottom of a long floor.
+ */
+const lastHeight: Record<string, number> = {};
+
 export function BottomBar({ children, variant = "solid" }: BottomBarProps) {
   const keyboardOpen = useKeyboardOpen();
-  const [height, setHeight] = useState(0);
+  const [height, setHeight] = useState(() => lastHeight[variant] ?? 0);
   const [pinned, setPinned] = useState(true);
 
   const solid =
@@ -63,6 +71,7 @@ export function BottomBar({ children, variant = "solid" }: BottomBarProps) {
         hidden={keyboardOpen}
         onLayout={(h, isPinned) => {
           setHeight(h);
+          if (h > 0) lastHeight[variant] = h;
           setPinned(isPinned);
         }}
         pinnedClassName={`fixed inset-x-0 bottom-0 ${variant === "solid" ? "z-30" : "z-20"} ${

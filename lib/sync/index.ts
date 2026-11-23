@@ -563,20 +563,24 @@ const PULL_PAGE_SIZE = 500;
  * Dexie tables, not lib/db.ts's helpers, so this never re-enqueues outbox
  * entries for data that just came *from* the server.
  */
-export async function pullSince(): Promise<void> {
+export async function pullSince(opts: { full?: boolean } = {}): Promise<string[]> {
   const client = supabase;
-  if (!client) return;
+  if (!client) return [];
   // Pull's own window, not the push one — see the note above the backoff
   // state. Downloading is never what a failed upload is waiting on.
-  if (Date.now() < pullBackoffUntil) return;
+  if (Date.now() < pullBackoffUntil) return [];
 
+  const changed: string[] = [];
   try {
     const session = await getSession();
-    if (!session) return;
+    if (!session) return [];
 
-    const changed: string[] = [];
+    // Ask the server which tables have anything new before asking each one.
+    // Most checks find nothing, and nothing used to cost fourteen requests.
+    const only = opts.full ? null : await tablesWithNews(client);
     try {
       for (const table of TABLES) {
+        if (only && !only.has(table)) continue;
         if (await pullTable(client, table)) changed.push(table);
       }
     } finally {
@@ -587,6 +591,32 @@ export async function pullSince(): Promise<void> {
     resetPullBackoff();
   } catch {
     schedulePullBackoff();
+  }
+  return changed;
+}
+
+/**
+ * Which tables hold rows past this device's cursors — one request (the
+ * sync_changed function, migration 016) instead of one per table. It applies
+ * exactly the test pullTable does, under the same row-level security, so a
+ * table it leaves out is one whose pull would have come back empty.
+ *
+ * Returns null — "ask every table, as before" — if the function is missing
+ * (a server without 016), refuses, or cannot be reached, so the worst case is
+ * the old behaviour, never a skipped table.
+ */
+async function tablesWithNews(client: BlindsClient): Promise<Set<OutboxTableName> | null> {
+  try {
+    const cursors: Record<string, PullCursor> = {};
+    const stored = await db.meta.bulkGet(TABLES.map((t) => PULL_CURSOR_PREFIX + t));
+    TABLES.forEach((t, i) => {
+      cursors[t] = readCursor(stored[i]?.value);
+    });
+    const { data, error } = await client.rpc("sync_changed", { cursors });
+    if (error || !Array.isArray(data)) return null;
+    return new Set(data as OutboxTableName[]);
+  } catch {
+    return null;
   }
 }
 
@@ -711,6 +741,9 @@ export function oneAtATime(run: () => Promise<void>): () => Promise<void> {
   };
 }
 
+/** Set by the manual "Sync now": the next cycle asks every table. */
+let forceFullPull = false;
+
 /** Push then pull once. Safe to call anytime; no-ops when unconfigured. */
 export const syncOnce: () => Promise<void> = oneAtATime(() => runSyncOnce());
 
@@ -745,14 +778,29 @@ async function ensureActingCompany(): Promise<void> {
   if (error) lastSyncError = error;
 }
 
+/** When the last ask-every-table pull ran; 0 = not yet this session. */
+let lastFullPullAt = 0;
+/**
+ * How often to ask every table regardless of what sync_changed says. Belt and
+ * braces: the quick check is exact, but a device that somehow fell out of
+ * step should not stay there until someone thinks to restart the app.
+ */
+const FULL_PULL_EVERY_MS = 5 * 60_000;
+
 async function runSyncOnce(): Promise<void> {
   await ensureActingCompany();
   await drainOutbox();
-  await pullSince();
+  const full = forceFullPull || Date.now() - lastFullPullAt >= FULL_PULL_EVERY_MS;
+  forceFullPull = false;
+  const first = lastFullPullAt === 0;
+  const changed = await pullSince({ full });
+  if (full) lastFullPullAt = Date.now();
   // A phone on an older version may still flag a blind in the window's old
   // single-issue fields; move any that arrived into deficiency rows. Its
   // writes queue a push, which the local-write signal sends a moment later.
-  await adoptLegacyIssues().catch(() => 0);
+  // Only when windows actually came in (or once at start): the move reads
+  // every window on the phone, which is not something to do every 15 seconds.
+  if (first || changed.includes("windows")) await adoptLegacyIssues().catch(() => 0);
   // The seed-adoption pass is gone with lib/seed.ts: examples were real client
   // jobs seeded per device, which both leaked customer data to a signed-out
   // visitor and duplicated across phones. The sandbox that replaced it is
@@ -1019,7 +1067,7 @@ export async function signOutUser(): Promise<void> {
 
 /**
  * How often an open app checks for the rest of the crew's work. Each check
- * is one small request per table that returns nothing when nothing changed.
+ * is one small request (sync_changed) that names the tables with news.
  * It was a minute, which with screens that never redrew meant two people on
  * the same floor could not see each other's ticks.
  */
@@ -1138,6 +1186,7 @@ export function useSyncStatus(): SyncStatus {
     // Manual sync ignores both error backoffs — that's the point of the button.
     resetBackoff();
     resetPullBackoff();
+    forceFullPull = true;
     await syncOnce();
   }, []);
 

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
+import { SyncBoot } from "@/components/sync-boot";
 import { ViewportGuard } from "@/components/keyboard";
 import { appVersion, buildSha } from "@/lib/build-id";
 import "./globals.css";
@@ -59,6 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         <ServiceWorkerRegister />
+        <SyncBoot />
         <ViewportGuard />
         {children}
       </body>

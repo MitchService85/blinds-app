@@ -21,6 +21,7 @@ import { windowTagLabel } from "@/lib/export/shared";
 import type { Deficiency } from "@/lib/types";
 import { BackButton } from "@/components/back-button";
 import { readPref, writePref } from "@/lib/local-pref";
+import { recallScreen, rememberScreen } from "@/lib/screen-cache";
 import { useRemoteVersion } from "@/lib/sync-events";
 
 function defaultFloorDefaults(): FloorDefaults {
@@ -71,6 +72,15 @@ async function loadProjectData(projectId: string): Promise<{ project: Project | 
   return { project: p, floors: rows };
 }
 
+/** The job page as last drawn — see lib/screen-cache. */
+interface JobScreen {
+  project: Project;
+  floors: FloorRow[];
+  deficiencies: Deficiency[];
+  unitNumbers: Map<string, string>;
+  windowLabels: Map<string, string>;
+}
+
 /** Whether the Business section is open — per phone, across every job. */
 const BUSINESS_OPEN_KEY = "measure:job:business-open";
 const subscribeNever = () => () => {};
@@ -81,18 +91,22 @@ const REMOTE_TABLES_JOB = ["projects", "floors", "units", "windows", "deficienci
 
 export default function ProjectPage() {
   const { projectId } = useParams<{ projectId: string }>();
-  const [project, setProject] = useState<Project | null>(null);
-  const [floors, setFloors] = useState<FloorRow[]>([]);
+  // What this job showed last time, so Back draws it at once — see
+  // lib/screen-cache.
+  const screenKey = `job:${projectId}`;
+  const [remembered] = useState(() => recallScreen<JobScreen>(screenKey));
+  const [project, setProject] = useState<Project | null>(remembered?.project ?? null);
+  const [floors, setFloors] = useState<FloorRow[]>(remembered?.floors ?? []);
   const [adding, setAdding] = useState(false);
   const [newLabel, setNewLabel] = useState("");
   const [newDefaults, setNewDefaults] = useState<FloorDefaults>(defaultFloorDefaults());
   const [saving, setSaving] = useState(false);
   const [editingInfo, setEditingInfo] = useState(false);
-  const [deficiencies, setDeficiencies] = useState<Deficiency[]>([]);
+  const [deficiencies, setDeficiencies] = useState<Deficiency[]>(remembered?.deficiencies ?? []);
   // "1405 · Batch 4" and "LR1", so a PM's deficiency says which blind on
   // which floor without opening anything.
-  const [unitNumbers, setUnitNumbers] = useState<Map<string, string>>(new Map());
-  const [windowLabels, setWindowLabels] = useState<Map<string, string>>(new Map());
+  const [unitNumbers, setUnitNumbers] = useState<Map<string, string>>(remembered?.unitNumbers ?? new Map());
+  const [windowLabels, setWindowLabels] = useState<Map<string, string>>(remembered?.windowLabels ?? new Map());
   const [tripsVersion, setTripsVersion] = useState(0);
   const [editingTags, setEditingTags] = useState(false);
   const remote = useRemoteVersion(REMOTE_TABLES_JOB);
@@ -100,6 +114,10 @@ export default function ProjectPage() {
   const storedBusiness = useSyncExternalStore(subscribeNever, readBusinessOpen, businessUnknown);
   const [businessTapped, setBusinessTapped] = useState<boolean | null>(null);
   const businessOpen = businessTapped ?? storedBusiness === "1";
+
+  useEffect(() => {
+    if (project) rememberScreen<JobScreen>(screenKey, { project, floors, deficiencies, unitNumbers, windowLabels });
+  }, [screenKey, project, floors, deficiencies, unitNumbers, windowLabels]);
 
   function toggleBusiness() {
     const next = !businessOpen;

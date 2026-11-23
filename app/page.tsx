@@ -17,6 +17,7 @@ import { WELCOME_DISMISSED_KEY } from "@/lib/guide";
 import { SyncStatus } from "@/components/sync-status";
 import { installOf, isBlocked, unitsWithOutstanding } from "@/components/status";
 import { isCrewIssue } from "@/lib/issues";
+import { recallScreen, rememberScreen } from "@/lib/screen-cache";
 import { useRemoteVersion } from "@/lib/sync-events";
 import { readPref, writePref } from "@/lib/local-pref";
 
@@ -57,6 +58,12 @@ function moneyFor(invoices: InvoiceRecord[]): JobMoney | null {
   return { invoiced_cents: invoiced, outstanding_cents: outstanding, drafts };
 }
 
+/** The home list as last drawn — see lib/screen-cache. */
+interface HomeScreen {
+  rows: ProjectRow[];
+  onlySample: boolean;
+}
+
 const EXPANDED_STORAGE_KEY = "measure:dashboard:expanded";
 
 /** Whether the first-run welcome was answered on this phone ("server" pre-hydration). */
@@ -66,19 +73,29 @@ const readWelcome = () => readPref(WELCOME_DISMISSED_KEY);
 const REMOTE_TABLES_HOME = ["projects", "floors", "units", "windows", "invoices", "deficiencies"] as const;
 
 export default function Home() {
-  const [rows, setRows] = useState<ProjectRow[] | null>(null);
   const { signedIn } = useSyncStatus();
+  // What the list showed last time (for this sign-in state), so coming back
+  // from a job draws it at once — see lib/screen-cache.
+  const screenKey = `home:${signedIn ? "in" : "out"}`;
+  const [remembered] = useState(() => recallScreen<HomeScreen>(screenKey));
+  const [rows, setRows] = useState<ProjectRow[] | null>(remembered?.rows ?? null);
   // Jobs start collapsed so a dashboard of several fits on one screen; the
   // ones you open stay open, per device, because the job you are working
   // this week is the one you want to land on every morning.
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(
+    // Remembered within the visit so Back draws the list the height it was.
+    () => recallScreen<Set<string>>("home:expanded") ?? new Set()
+  );
+  useEffect(() => {
+    rememberScreen("home:expanded", expanded);
+  }, [expanded]);
   /**
    * True on a phone holding nothing but the sample job — a new user. Read
    * from the jobs actually on the device, NOT from "signed out": the sign-in
    * state starts false on every launch until the session loads, so keying
    * the welcome on it would flash it at a signed-in crew on startup.
    */
-  const [onlySample, setOnlySample] = useState(false);
+  const [onlySample, setOnlySample] = useState(remembered?.onlySample ?? false);
   const welcomeAnswered = useSyncExternalStore(subscribeNever, readWelcome, () => "server");
   const [welcomeClosed, setWelcomeClosed] = useState(false);
   // Redraw when another phone's work arrives.
@@ -195,8 +212,10 @@ export default function Home() {
       });
 
       if (!cancelled) {
+        const sampleOnly = !projects.some((p) => !isDemoRow(p));
         setRows(nextRows);
-        setOnlySample(!projects.some((p) => !isDemoRow(p)));
+        setOnlySample(sampleOnly);
+        rememberScreen<HomeScreen>(screenKey, { rows: nextRows, onlySample: sampleOnly });
       }
     }
 
@@ -204,7 +223,7 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, [signedIn, remote]);
+  }, [signedIn, remote, screenKey]);
 
   const overview: Overview | null =
     rows && rows.length > 0
