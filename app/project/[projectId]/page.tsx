@@ -149,9 +149,15 @@ export default function ProjectPage() {
     };
   }, [projectId, remote]);
 
+  const [fixedHere, setFixedHere] = useState<Set<string>>(new Set());
+  // Bumped after a fix here so the batches card recounts what is open.
+  const [fixesVersion, setFixesVersion] = useState(0);
   async function handleDeficiency(id: string, status: Deficiency["status"]) {
     await setDeficiencyStatus(id, status);
+    if (status === "resolved") setFixedHere((prev) => new Set(prev).add(id));
     setDeficiencies(await listDeficiencies(projectId));
+    setFixesVersion((v) => v + 1);
+    triggerSyncIfAvailable();
   }
 
   async function refresh() {
@@ -188,7 +194,7 @@ export default function ProjectPage() {
    * towers repeat, and nobody should type 115 windows twice. */
   async function handleDuplicateFloor(floorId: string, label: string) {
     if (duplicating) return;
-    const suggested = nextFloorLabel(label);
+    const suggested = nextFloorLabel(label, floors.map((f) => f.floor.label));
     const newLabel = window.prompt(`Copy "${label}" as a new floor named:`, suggested)?.trim();
     if (!newLabel) return;
     if (floors.some((f) => f.floor.label.trim().toLowerCase() === newLabel.toLowerCase())) {
@@ -217,6 +223,10 @@ export default function ProjectPage() {
   // deficiency batch. Counted once, so the heading can never say (0) over
   // an empty list again.
   const pmOpen = deficiencies.filter((d) => deficiencyOpen(d) && !isCrewIssue(d));
+  // Rows marked fixed on this visit stay, as "✓ Fixed" with a way back: one
+  // tap used to make the row vanish with no undo, while the PM's own page
+  // already said it was fixed.
+  const pmShown = deficiencies.filter((d) => !isCrewIssue(d) && (deficiencyOpen(d) || fixedHere.has(d.id)));
 
   /** Both fields in one write — two racing read-modify-write patches can
    * clobber each other (same lesson as the floor's order/trips fields). */
@@ -366,19 +376,20 @@ export default function ProjectPage() {
         )}
       </section>
 
-      {pmOpen.length > 0 && (
+      {pmShown.length > 0 && (
         <section>
           <h2 className="mb-2 text-sm font-semibold text-neutral-500">Open PM deficiencies ({pmOpen.length})</h2>
           <DeficiencyList
-            items={pmOpen}
+            items={pmShown}
             unitNumber={(id) => unitNumbers.get(id) ?? "?"}
             windowLabel={(id) => windowLabels.get(id) ?? "Blind"}
             onResolve={(id) => void handleDeficiency(id, "resolved")}
+            onReopen={(id) => void handleDeficiency(id, "open")}
           />
         </section>
       )}
 
-      <FixBatchesCard projectId={projectId} />
+      <FixBatchesCard projectId={projectId} refreshKey={fixesVersion} />
 
       {/* Contract, invoices, trips and PM access, folded under one heading.
           A crew member who only measures scrolled past all four to reach

@@ -104,7 +104,7 @@ function FixNoteChips({ note, onChange }: { note: string; onChange: (note: strin
             onClick={() => onChange(toggleQuickNote(note, chip))}
             className={`min-h-11 rounded-full border px-3.5 text-sm font-medium ${
               on
-                ? "border-emerald-600 bg-emerald-600 text-white"
+                ? "border-emerald-700 bg-emerald-700 text-white"
                 : "border-neutral-300 bg-white text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
             }`}
           >
@@ -181,7 +181,7 @@ function ProblemFields({
             aria-pressed={value.fault === fault}
             className={`min-h-11 flex-1 text-xs font-medium ${
               value.fault === fault
-                ? "bg-amber-600 text-white"
+                ? "bg-amber-700 text-white"
                 : "bg-white text-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
             }`}
           >
@@ -345,7 +345,7 @@ function OpenProblem({
           ref={markRef}
           type="button"
           onClick={() => onResolve(d.id, pending.trim())}
-          className="min-h-12 w-full rounded-lg bg-emerald-600 text-base font-semibold text-white active:bg-emerald-700"
+          className="min-h-12 w-full rounded-lg bg-emerald-700 text-base font-semibold text-white active:bg-emerald-800 scroll-mb-28"
         >
           ✓ Mark fixed
         </button>
@@ -421,7 +421,7 @@ function AddProblem({ onAdd, onCancel }: { onAdd: (issue: NewIssue) => void; onC
           type="button"
           disabled={!draft.note.trim() && draft.fault === null && !draft.recut}
           onClick={() => onAdd(draft)}
-          className="min-h-11 flex-1 rounded-lg bg-amber-600 text-sm font-semibold text-white active:bg-amber-700 disabled:opacity-50"
+          className="min-h-11 flex-1 rounded-lg bg-amber-700 text-sm font-semibold text-white active:bg-amber-800 disabled:opacity-50"
         >
           Add deficiency
         </button>
@@ -480,7 +480,7 @@ function ProblemRow({ d, place, onOpen }: { d: Deficiency; place: string | null;
         className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
           fixed
             ? "border border-neutral-300 bg-white text-neutral-700 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
-            : "bg-amber-600 text-white"
+            : "bg-amber-700 text-white"
         }`}
       >
         {fixed ? "Edit ›" : "Fix ›"}

@@ -14,7 +14,9 @@ import {
 } from "@/lib/db";
 import { formatCents, parseDollarsToCents } from "@/lib/pricing";
 import {
+  dueDateFrom,
   formatInvoiceDate,
+  formatMoment,
   isEditable,
   issuerFromCompany,
   makeLineItem,
@@ -52,6 +54,12 @@ export default function InvoicePage() {
   const [otherNumbers, setOtherNumbers] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [sharing, setSharing] = useState(false);
+  // The last line taken off, kept so one tap puts it back where it was.
+  const [removed, setRemoved] = useState<{ line: InvoiceLineItem; index: number } | null>(null);
+  const [savedAt, setSavedAt] = useState(0);
+  // When the status last moved: the button that replaces the one just tapped
+  // sits in the same place, and a double tap must not fire it too.
+  const statusMovedAt = useRef(0);
   // Made from a deficiency batch (?from=fixes/<id>): the arrow goes back to
   // that batch, where the crew was, rather than dropping them on the job.
   const from = useSearchParams().get("from") ?? "";
@@ -121,8 +129,22 @@ export default function InvoicePage() {
     const merged = { ...current, ...next };
     latest.current = merged;
     setInvoice(merged);
-    void saveInvoice(merged);
+    void saveInvoice(merged).then(() => setSavedAt(Date.now()));
   }, []);
+
+  /** The due date follows the date and the terms until someone types their
+   * own: "Net 30" changed to "Net 15" should not leave the old due date
+   * printed on the invoice. */
+  const patchDated = useCallback(
+    (next: { issue_date?: string; terms?: string }) => {
+      const current = latest.current;
+      if (!current) return;
+      const follows = current.due_date === dueDateFrom(current.issue_date, current.terms);
+      const merged = { ...current, ...next };
+      patch(follows ? { ...next, due_date: dueDateFrom(merged.issue_date, merged.terms) } : next);
+    },
+    [patch]
+  );
 
   /** Lines and totals move together — a stored total that disagrees with the
    * lines above it is the one thing an invoice can never do. */
@@ -153,6 +175,9 @@ export default function InvoicePage() {
   }
 
   function setStatus(status: InvoiceStatus) {
+    if (Date.now() - statusMovedAt.current < 700) return;
+    statusMovedAt.current = Date.now();
+    setRemoved(null);
     const now = new Date().toISOString();
     const sentAt = latest.current?.sent_at ?? now;
     if (status === "sent") patch({ status, sent_at: sentAt, paid_at: null });
@@ -199,6 +224,7 @@ export default function InvoicePage() {
           {invoice.status}
         </span>
       </header>
+      {editable && <SavedNote key={savedAt} at={savedAt} />}
       {/* Said in words too: an arrow alone reads as "to the job" here. */}
       {fromBatch && (
         <Link
@@ -218,17 +244,27 @@ export default function InvoicePage() {
       {missingHst && (
         <Banner tone="amber">
           No HST/GST number on this invoice. Add it in{" "}
-          <Link href="/company" className="underline">
+          <Link href="/company#invoicing" className="underline">
             company settings
           </Link>{" "}
           — without it the customer can&apos;t claim the tax back.
         </Banner>
       )}
       {!editable && (
-        <Banner tone="neutral">
-          This invoice is {invoice.status} and locked. Reopen it below if it genuinely needs a
-          correction.
-        </Banner>
+        <div className="flex flex-col gap-2 rounded-lg bg-neutral-100 p-3 dark:bg-neutral-800">
+          <div className="text-sm text-neutral-700 dark:text-neutral-200">
+            {invoice.status === "paid"
+              ? `Paid${invoice.paid_at ? ` ${formatMoment(invoice.paid_at)}` : ""}. This invoice is locked.`
+              : "Sent. This invoice is locked so it stays as the customer got it."}
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatus(invoice.status === "paid" ? "sent" : "draft")}
+            className="min-h-11 self-start rounded-lg bg-white px-4 text-sm font-medium text-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
+          >
+            {invoice.status === "paid" ? "Not paid after all" : "Reopen to correct it"}
+          </button>
+        </div>
       )}
 
       <section className="flex flex-col gap-3">
@@ -239,7 +275,7 @@ export default function InvoicePage() {
             type="date"
             value={invoice.issue_date}
             editable={editable}
-            onChange={(v) => patch({ issue_date: v })}
+            onChange={(v) => patchDated({ issue_date: v })}
           />
           <Field
             label="Due"
@@ -250,7 +286,7 @@ export default function InvoicePage() {
           />
         </div>
         <div className="flex gap-3">
-          <Field label="Terms" value={invoice.terms} editable={editable} onChange={(v) => patch({ terms: v })} />
+          <Field label="Terms" value={invoice.terms} editable={editable} onChange={(v) => patchDated({ terms: v })} />
           <Field
             label="Their PO / order #"
             value={invoice.po_number}
@@ -278,9 +314,31 @@ export default function InvoicePage() {
               onChange={(next) =>
                 patchLines(invoice.lines.map((l) => (l.id === next.id ? next : l)))
               }
-              onRemove={() => patchLines(invoice.lines.filter((l) => l.id !== line.id))}
+              onRemove={() => {
+                setRemoved({ line, index: invoice.lines.findIndex((l) => l.id === line.id) });
+                patchLines(invoice.lines.filter((l) => l.id !== line.id));
+              }}
             />
           ))}
+          {editable && removed && (
+            <div className="flex min-h-11 items-center justify-between gap-3 rounded-lg bg-neutral-100 pl-3 text-sm dark:bg-neutral-800">
+              <span className="min-w-0 truncate text-neutral-600 dark:text-neutral-300">
+                Removed {removed.line.label.trim() ? `“${removed.line.label.trim()}”` : "a line"}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const lines = [...invoice.lines];
+                  lines.splice(Math.min(removed.index, lines.length), 0, removed.line);
+                  patchLines(lines);
+                  setRemoved(null);
+                }}
+                className="min-h-11 shrink-0 px-4 font-semibold text-blue-600"
+              >
+                Undo
+              </button>
+            </div>
+          )}
           {invoice.lines.length === 0 && (
             <div className="text-sm text-neutral-500">No lines yet.</div>
           )}
@@ -352,27 +410,13 @@ export default function InvoicePage() {
           </button>
         )}
         {invoice.status === "sent" && (
-          <>
-            <button
-              type="button"
-              onClick={() => setStatus("paid")}
-              className="min-h-11 w-full rounded-lg bg-emerald-600 text-sm font-semibold text-white"
-            >
-              Mark paid
-            </button>
-            <button
-              type="button"
-              onClick={() => setStatus("draft")}
-              className="min-h-11 w-full rounded-lg bg-neutral-100 text-sm font-medium dark:bg-neutral-800"
-            >
-              Reopen as draft
-            </button>
-          </>
-        )}
-        {invoice.status === "paid" && (
-          <div className="text-center text-xs text-neutral-500">
-            Paid {invoice.paid_at ? new Date(invoice.paid_at).toLocaleDateString() : ""}
-          </div>
+          <button
+            type="button"
+            onClick={() => setStatus("paid")}
+            className="min-h-11 w-full rounded-lg bg-emerald-700 text-sm font-semibold text-white active:bg-emerald-800"
+          >
+            Mark paid
+          </button>
         )}
         {editable && (
           <button
@@ -481,56 +525,120 @@ function LineRow({
       <div className="mt-2 grid grid-cols-3 gap-2">
         <NumberCell
           label="Qty"
-          value={line.qty === null ? "" : String(line.qty)}
+          value={line.qty}
+          format={(n) => String(n)}
+          parse={parseQty}
           disabled={!editable}
           className={cell}
-          onChange={(v) => {
-            const qty = v.trim() === "" ? null : Number(v);
-            onChange(recalcLine({ ...line, qty: Number.isFinite(qty as number) ? qty : null }));
-          }}
+          onCommit={(qty) => onChange(recalcLine({ ...line, qty }))}
         />
         <NumberCell
           label="Rate"
-          value={line.unit_cents === null ? "" : (line.unit_cents / 100).toFixed(2)}
+          value={line.unit_cents}
+          format={dollars}
+          parse={parseDollarsToCents}
           disabled={!editable}
           className={cell}
-          onChange={(v) => onChange(recalcLine({ ...line, unit_cents: parseDollarsToCents(v) }))}
+          onCommit={(unit_cents) => onChange(recalcLine({ ...line, unit_cents }))}
         />
         <NumberCell
           label="Amount"
-          value={(line.amount_cents / 100).toFixed(2)}
+          value={line.amount_cents}
+          format={dollars}
+          parse={parseDollarsToCents}
           disabled={!editable || metered}
           className={cell}
-          onChange={(v) => onChange({ ...line, amount_cents: parseDollarsToCents(v) ?? 0 })}
+          // An emptied amount is zero; a half-typed one keeps the last good
+          // figure rather than zeroing the line mid-keystroke.
+          onCommit={(cents) => onChange({ ...line, amount_cents: cents ?? 0 })}
         />
       </div>
     </div>
   );
 }
 
+const dollars = (cents: number) => (cents / 100).toFixed(2);
+
+/** A quantity: a plain number, decimals allowed ("1.5" trips). */
+function parseQty(input: string): number | null {
+  const cleaned = input.replace(/[,\s]/g, "");
+  if (!/^\d+(\.\d*)?$|^\.\d+$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * A number held as text while it is being typed.
+ *
+ * The stored value used to be formatted straight back into the field on every
+ * keystroke, so "4" became "4.00" with the caret at the end and the next
+ * digit landed after the cents — typing 45 gave 4.05, and clearing the field
+ * to retype it was impossible. Here the field shows what was typed until it
+ * loses focus, and commits whenever what is typed reads as a number.
+ */
 function NumberCell({
   label,
   value,
-  onChange,
+  format,
+  parse,
+  onCommit,
   disabled,
   className,
 }: {
   label: string;
-  value: string;
-  onChange: (v: string) => void;
+  value: number | null;
+  format: (n: number) => string;
+  parse: (text: string) => number | null;
+  onCommit: (n: number | null) => void;
   disabled: boolean;
   className: string;
 }) {
+  // null = not being typed in: show the stored value, formatted.
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? (value === null ? "" : format(value));
+  const invalid = draft !== null && draft.trim() !== "" && parse(draft) === null;
   return (
     <label className="block">
       <span className="mb-1 block text-xs text-neutral-500">{label}</span>
       <input
-        value={value}
+        value={shown}
         inputMode="decimal"
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-        className={className}
+        onFocus={(e) => {
+          setDraft(shown);
+          e.target.select();
+        }}
+        onBlur={() => setDraft(null)}
+        onChange={(e) => {
+          const text = e.target.value;
+          setDraft(text);
+          if (text.trim() === "") onCommit(null);
+          else {
+            const parsed = parse(text);
+            if (parsed !== null) onCommit(parsed);
+          }
+        }}
+        className={`${className} ${invalid ? "border-red-400 dark:border-red-600" : ""}`}
       />
     </label>
+  );
+}
+
+/** "✓ Saved" for a moment after an edit lands — the editor has no Save
+ * button, and without this nothing says the change was kept. */
+function SavedNote({ at }: { at: number }) {
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setGone(true), 1600);
+    return () => clearTimeout(t);
+  }, []);
+  if (!at || gone) return null;
+  return (
+    <div
+      role="status"
+      className="pointer-events-none fixed left-1/2 top-3 z-40 -translate-x-1/2 rounded-full bg-neutral-900/90 px-3 py-1 text-xs font-medium text-white shadow dark:bg-neutral-100/95 dark:text-neutral-900"
+    >
+      ✓ Saved
+    </div>
   );
 }

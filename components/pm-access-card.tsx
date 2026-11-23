@@ -1,5 +1,6 @@
 "use client";
 
+import { formatMoment } from "@/lib/invoice/draft";
 import { useEffect, useState } from "react";
 import { createProjectShare, getProject, listProjectShares, revokeProjectShare } from "@/lib/db";
 import { pmShareUrl } from "@/lib/pm";
@@ -98,10 +99,10 @@ export function PmAccessCard({ projectId, projectName }: { projectId: string; pr
             className="flex items-center gap-2 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800"
           >
             <div className="min-w-0 flex-1">
-              <div className="truncate font-medium">{s.label || "PM link"}</div>
+              <div className="font-medium break-words">{s.label || "PM link"}</div>
               <div className="text-xs text-neutral-500">
                 {s.last_used_at
-                  ? `Last opened ${new Date(s.last_used_at).toLocaleDateString()}`
+                  ? `Last opened ${formatMoment(s.last_used_at)}`
                   : "Not opened yet"}
               </div>
             </div>

@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import type { Deficiency, Unit, WindowRecord } from "@/lib/types";
 import { Icon } from "@/components/icon";
 import { blockedOf, installOf, lockedOf } from "./status";
 import { windowBlindCount, windowTagLabel } from "@/lib/export/shared";
 import { deficiencySummary, fixedSummary } from "./window-issue";
-import { deficiencyOpen, isCrewIssue } from "@/lib/issues";
+import { deficiencyOpen, inWalkOrder, isCrewIssue } from "@/lib/issues";
 import { PmChip } from "./deficiency-list";
 
 /**
@@ -88,6 +88,22 @@ export function InstallActionSheet({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // A real modal: the page behind stays put, focus starts inside the sheet
+  // and goes back to the tile that opened it.
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const isOpen = unit !== null && unit !== undefined;
+  useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeRef.current?.focus({ preventScroll: true });
+    return () => {
+      document.body.style.overflow = before;
+      opener?.focus?.({ preventScroll: true });
+    };
+  }, [isOpen]);
+
   if (!unit) return null;
 
   const install = installOf(unit);
@@ -99,7 +115,7 @@ export function InstallActionSheet({
   // deleted since still holds the tile yellow. Dropping those left a yellow
   // unit with no reason on its sheet (v2.8 review, 110).
   const mine = (unitIssues ?? []).filter((d) => !d.deleted);
-  const open = mine.filter(deficiencyOpen);
+  const open = inWalkOrder(mine.filter(deficiencyOpen), (id) => byId.get(id)?.sort_order);
   const fixed = mine.filter((d) => d.status === "resolved");
   const label = (d: Deficiency) => {
     if (!d.window_id) return "Whole unit";
@@ -139,6 +155,7 @@ export function InstallActionSheet({
           )}
           <button
             type="button"
+            ref={closeRef}
             onClick={onClose}
             aria-label="Close"
             className="ml-auto flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-neutral-500 active:bg-neutral-100 dark:active:bg-neutral-800"

@@ -166,7 +166,7 @@ function Badge({ children }: { children: ReactNode }) {
  * rule as the invoice and project screens, because reading a write back a
  * keystroke late reverts the input mid-word.
  */
-const REMOTE_TABLES_FIXES = ["fix_batches", "fix_items", "invoices", "units", "windows"] as const;
+const REMOTE_TABLES_FIXES = ["fix_batches", "fix_items", "invoices", "units", "windows", "deficiencies"] as const;
 
 /** Room the pinned bottom bar (88px plus the safe area) takes off the screen, with a little air. */
 const BAR_ALLOWANCE = 120;
@@ -281,14 +281,19 @@ export default function FixBatchPage() {
     filter === "all" ? true : filter === "todo" ? i.status === "open" || justDone.has(i.id) : i.status !== "open"
   );
 
-  // Group by unit, keeping gathered order.
+  // Group by unit, keeping gathered order. One group per unit wherever its
+  // rows sit: a deficiency added to the batch mid-run arrives last, and used
+  // to open a second "Unit 206" at the bottom, out of walking order.
   const groups: Array<{ key: string; title: string; items: FixItem[] }> = [];
+  const groupOf = new Map<string, { key: string; title: string; items: FixItem[] }>();
   for (const item of shown) {
-    const last = groups[groups.length - 1];
-    if (last && last.key === item.unit_id) last.items.push(item);
+    const existing = groupOf.get(item.unit_id);
+    if (existing) existing.items.push(item);
     else {
       const floor = multiFloor ? `${floorLabels.get(item.floor_id) ?? ""} · ` : "";
-      groups.push({ key: item.unit_id, title: `${floor}Unit ${item.unit_number}`, items: [item] });
+      const group = { key: item.unit_id, title: `${floor}Unit ${item.unit_number}`, items: [item] };
+      groupOf.set(item.unit_id, group);
+      groups.push(group);
     }
   }
 
@@ -424,7 +429,7 @@ export default function FixBatchPage() {
             <Badge>{item.qty <= item.panels ? `${item.qty} of ${item.panels} panels` : `${item.qty} fixes`}</Badge>
           )}
           {item.fault && <Badge>{FAULT_LABEL[item.fault]}</Badge>}
-          {item.recut && <Badge>Recut</Badge>}
+          {item.recut && <Badge>Needs recut</Badge>}
         </div>
         <div className="mt-0.5 text-sm">{item.problem || "Deficiency (no note)"}</div>
         {reopened && (
@@ -452,9 +457,9 @@ export default function FixBatchPage() {
             <button
               type="button"
               onClick={() => void changeStatus(item.id, "fixed")}
-              className="min-h-12 flex-1 rounded-lg bg-emerald-600 text-base font-semibold text-white active:bg-emerald-700"
+              className="min-h-12 flex-1 rounded-lg bg-emerald-700 text-base font-semibold text-white active:bg-emerald-800"
             >
-              ✓ Fixed
+              ✓ Mark fixed
             </button>
             <button
               type="button"
@@ -539,7 +544,7 @@ export default function FixBatchPage() {
               type="button"
               onClick={() => setChanging((prev) => toggleSet(prev, item.id, !editing))}
               aria-expanded={editing}
-              className="min-h-11 shrink-0 rounded-lg px-2.5 font-medium text-blue-600"
+              className="min-h-11 shrink-0 rounded-lg px-2.5 font-medium text-blue-600 dark:text-blue-400"
             >
               {editing ? "Done" : note ? "Change" : "Add note"}
             </button>
@@ -548,7 +553,7 @@ export default function FixBatchPage() {
             <button
               type="button"
               onClick={() => void changeStatus(item.id, "open")}
-              className="-mr-1 min-h-11 shrink-0 rounded-lg px-2.5 font-medium text-blue-600"
+              className="-mr-1 min-h-11 shrink-0 rounded-lg px-2.5 font-medium text-blue-600 dark:text-blue-400"
             >
               Undo
             </button>
@@ -789,7 +794,7 @@ export default function FixBatchPage() {
                       <button
                         type="button"
                         onClick={() => edit(item.id, { billable: true })}
-                        className="min-h-11 rounded-lg px-2 text-sm font-medium text-blue-600"
+                        className="min-h-11 rounded-lg px-2 text-sm font-medium text-blue-600 dark:text-blue-400"
                       >
                         Charge anyway
                       </button>

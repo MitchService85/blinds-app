@@ -160,19 +160,19 @@ export function TripLog({
               type="button"
               onClick={() => void handleToggleBillable(trip)}
               aria-pressed={trip.billable}
-              className={`min-h-9 shrink-0 rounded-lg px-2.5 text-xs font-medium ${
+              className={`min-h-11 shrink-0 rounded-lg px-3 text-xs font-medium ${
                 trip.billable
                   ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
                   : "bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"
               }`}
             >
-              {trip.billable ? "Billed" : "No charge"}
+              {trip.billable ? "Billable" : "No charge"}
             </button>
             <button
               type="button"
               onClick={() => void handleDelete(trip)}
               aria-label={`Remove the ${formatTripDate(trip.date)} trip`}
-              className="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-neutral-400"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-neutral-500"
             >
               <Icon name="trash" size={16} />
             </button>
@@ -201,7 +201,7 @@ export function TripLog({
                   type="button"
                   onClick={() => setPurpose(value)}
                   aria-pressed={purpose === value}
-                  className={`min-h-9 rounded-full border px-3 text-xs font-medium ${
+                  className={`min-h-11 rounded-full border px-3.5 text-sm font-medium ${
                     purpose === value
                       ? "border-blue-600 bg-blue-600 text-white"
                       : "border-neutral-300 bg-white text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"

@@ -1,10 +1,21 @@
 // Duplicate-floor helpers, pure so they can be tested without IndexedDB.
 
 /** "Level 4" -> "Level 5"; "Batch 2" -> "Batch 3"; no number -> "<label> copy". */
-export function nextFloorLabel(label: string): string {
+export function nextFloorLabel(label: string, taken: string[] = []): string {
+  const used = new Set(taken.map((t) => t.trim().toLowerCase()));
   const m = /^(.*?)(\d+)(\D*)$/.exec(label.trim());
-  if (!m) return `${label.trim()} copy`;
-  return `${m[1]}${parseInt(m[2], 10) + 1}${m[3]}`;
+  if (!m) {
+    // "Lobby copy", then "Lobby copy 2", ...
+    const base = `${label.trim()} copy`;
+    let name = base;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+    return name;
+  }
+  // Copying Level 4 when Level 5 exists suggests Level 6, not a name the
+  // prompt would then refuse.
+  let n = parseInt(m[2], 10) + 1;
+  while (used.has(`${m[1]}${n}${m[3]}`.toLowerCase())) n++;
+  return `${m[1]}${n}${m[3]}`;
 }
 
 /**

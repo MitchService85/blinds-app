@@ -15,7 +15,7 @@ import {
   saveIssue,
 } from "@/lib/db";
 import type { Deficiency } from "@/lib/types";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   createWindow,
   deleteWindow,
@@ -199,6 +199,19 @@ export default function WindowEntryPage() {
   const [error, setError] = useState<string | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  /** What Save just stored ("LR2 · 48 3/8 × 84"), shown on the button: the
+   * saved row itself is in the list below the fold. */
+  const [lastSaved, setLastSaved] = useState("");
+  /** The height came from the last blind and has not been looked at. The
+   * carried room gets an amber banner; a carried height used to get nothing,
+   * and a window a foot shorter went in at the old height. */
+  const [heightCarried, setHeightCarried] = useState(false);
+  /** Editing a blind opened from the list: Save goes back to the list
+   * instead of starting a new blank window that a stray digit would create. */
+  const [editFromList, setEditFromList] = useState(false);
+  /** A measurement check on the blind just saved, while the tape is still on it. */
+  const [savedCheck, setSavedCheck] = useState<{ id: string; label: string; message: string } | null>(null);
+  const router = useRouter();
   // Bumped only when a genuinely different window becomes the draft (loaded
   // for edit, or cleared after Save · next). Used for the Keypad's remount
   // key — draft.id is NOT usable there: it flips null -> uuid when the row is
@@ -647,8 +660,14 @@ export default function WindowEntryPage() {
   }
 
   function loadForEdit(w: WindowRecord) {
+    setEditFromList(entryOpen === false);
+    setHeightCarried(false);
+    setSavedCheck(null);
     setEntryOpen(true);
     setTagChosen(true);
+    // The form is at the top of the page; a blind far down the list used to
+    // open it off-screen with nothing visibly changing.
+    requestAnimationFrame(() => window.scrollTo({ top: 0 }));
     setDraft({
       id: w.id,
       tag_base: w.tag_base,
@@ -690,15 +709,50 @@ export default function WindowEntryPage() {
       setError("Pick a tag — or No tag.");
       return;
     }
-    if (draft.widths.some((w) => w <= 0)) {
-      setError("Enter a width for every panel.");
+    const emptyPanel = draft.widths.findIndex((w) => w <= 0);
+    if (emptyPanel !== -1) {
+      setError(draft.widths.length > 1 ? `Enter a width for panel ${emptyPanel + 1}.` : "Enter a width.");
+      setActiveField(emptyPanel);
       return;
     }
     if (draft.height <= 0) {
-      setError("Enter a height.");
+      // Put the keypad on the missing field: the usual first-window slip is
+      // typing the width and going straight to Save.
+      setError("Enter a height — the keypad is on Height now.");
+      setActiveField("height");
       return;
     }
     setError(null);
+    const savedId = draft.id;
+    const savedLabel = draft.tag_base
+      ? previewLabel()
+      : `#${(savedId ? windows.findIndex((w) => w.id === savedId) : -1) + 1 || windows.length}`;
+    setLastSaved(
+      `${savedLabel} · ${draft.widths.map((w) => formatFraction(floorToEighth(w))).join(" + ")} × ${formatFraction(
+        floorToEighth(draft.height)
+      )}`
+    );
+    const check = savedId ? windowWarnings.get(savedId) : undefined;
+    setSavedCheck(savedId && check ? { id: savedId, label: savedLabel, message: check } : null);
+    setJustSaved(true);
+    window.setTimeout(() => setJustSaved(false), 2500);
+    if (editFromList) {
+      // Back where the edit started, on the blind that was edited.
+      setEditFromList(false);
+      setDraft(blankDraft());
+      setActiveField(0);
+      setNoteOpen(false);
+      setMoreOpen(false);
+      setDraftSeq((n) => n + 1);
+      setEntryOpen(false);
+      if (savedId) {
+        requestAnimationFrame(() =>
+          document.getElementById(`w-${savedId}`)?.scrollIntoView({ block: "center" })
+        );
+      }
+      return;
+    }
+    setHeightCarried(draft.height > 0);
     setDraft({
       id: null,
       // Carry the tag and height forward — rapid-fire zone-run entry (see
@@ -725,11 +779,17 @@ export default function WindowEntryPage() {
     setMoreOpen(false);
     setTagChosen(false);
     setDraftSeq((n) => n + 1);
-    // Brief visual confirmation on the button itself — the data is already
-    // durable (autosave writes on every tap), this just closes the loop for
-    // someone measuring fast and not watching the header indicator.
-    setJustSaved(true);
-    window.setTimeout(() => setJustSaved(false), 1200);
+    // The confirmation on the button itself is set above — the data is
+    // already durable (autosave writes on every tap), it just closes the loop
+    // for someone measuring fast and not watching the header indicator.
+  }
+
+  /** Measuring finished: mark the unit done and go back to the floor, from
+   * here rather than through the tile's ⋯ menu. */
+  async function handleUnitDone() {
+    if (!unit) return;
+    await updateUnit(unit.id, { status: "done" });
+    router.push(`/project/${projectId}/floor/${floorId}`);
   }
 
   async function handleAddPhoto(file: File | undefined) {
@@ -1019,7 +1079,11 @@ export default function WindowEntryPage() {
         <div className="flex items-center gap-2 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-600 dark:bg-amber-950 dark:text-amber-100">
           <Icon name="alert" size={18} className="shrink-0 self-start" />
           <span className="flex-1">
-            {openCount > 0 ? (
+            {openCount === 0 && blockedOf(unit) && unit.note.trim() ? (
+              <>
+                <b>Blocked</b> — {unit.note.trim()}
+              </>
+            ) : openCount > 0 ? (
               <>
                 <b>Blocked</b> — {plural(openCount, "deficiency", "deficiencies")} open below. Mark{" "}
                 {openCount === 1 ? "it" : "them"} fixed to finish the unit.
@@ -1029,12 +1093,15 @@ export default function WindowEntryPage() {
                 <b>Blocked.</b> Say why in the unit note, or add a deficiency on the blind that&apos;s wrong.
               </>
             )}
+            {blockedOf(unit) && unit.note.trim() && openCount > 0 && (
+              <span className="mt-0.5 block">On hold: {unit.note.trim()}</span>
+            )}
           </span>
           {canUnblock && (
             <button
               type="button"
               onClick={() => void handleUnblock()}
-              className="min-h-11 shrink-0 rounded-lg bg-amber-600 px-4 text-sm font-semibold text-white active:bg-amber-700"
+              className="min-h-11 shrink-0 rounded-lg bg-amber-700 px-4 text-sm font-semibold text-white active:bg-amber-800"
             >
               Unblock
             </button>
@@ -1042,6 +1109,10 @@ export default function WindowEntryPage() {
         </div>
       )}
 
+      {/* While measuring a unit with no note, the offer to add one sits below
+          the keypad instead: up here it cost the row that kept the fraction
+          keys clear of the Save bar. */}
+      {!(entryOpen && !unit.note && !unitNoteOpen) && (
       <button
         type="button"
         onClick={() => setUnitNoteOpen((v) => !v)}
@@ -1051,6 +1122,7 @@ export default function WindowEntryPage() {
         <span className="flex-1 truncate">{unit.note || "Add a note for this unit"}</span>
         <span className="shrink-0 text-xs text-blue-600">Edit</span>
       </button>
+      )}
       {unitNoteOpen && (
         <div className="flex flex-col gap-2">
           <textarea
@@ -1229,26 +1301,55 @@ export default function WindowEntryPage() {
              like a living room. So it gets the loud treatment until it is
              confirmed, while a width tap or Save leaves it exactly as fast
              as before. */
-          <div className="flex items-start gap-2 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-600 dark:bg-amber-950 dark:text-amber-200">
-            <Icon name="alert" size={16} className="mt-0.5 shrink-0" />
-            <span className="flex-1">
-              Still <b>{draft.tag_base}</b>, carried from the last blind — tap the room above if
-              this one is different. Saves as{" "}
-              <span className="font-mono font-semibold">
-                {`${unit.number}-${previewLabel()}`}
-              </span>
-              .
+          <div className="-my-1 flex min-h-7 items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-2 text-[13px] leading-tight text-amber-900 dark:border-amber-600 dark:bg-amber-950 dark:text-amber-200">
+            <Icon name="alert" size={14} className="shrink-0" />
+            <span className="min-w-0 flex-1">
+              Still <b>{draft.tag_base}</b> — saves as{" "}
+              <span className="font-mono font-semibold">{`${unit.number}-${previewLabel()}`}</span>. Tap a
+              room to change.
             </span>
           </div>
         ) : (
-          <div className="text-sm text-neutral-500">
-            Will save as{" "}
-            <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">
-              {draft.tag_base === "" ? unit.number : `${unit.number}-${previewLabel()}`}
+          <div className="-my-1 flex min-h-7 items-center text-sm text-neutral-500">
+            <span>
+              {editFromList ? "Editing " : "Will save as "}
+              <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">
+                {draft.tag_base === "" ? unit.number : `${unit.number}-${previewLabel()}`}
+              </span>
             </span>
           </div>
         ))}
 
+      {/* The check on the blind just saved, here rather than only on its row
+          below the fold: a dropped digit is cheapest to fix while the tape is
+          still on the window. */}
+      {savedCheck && windowWarnings.has(savedCheck.id) && (
+        <div className="flex items-center gap-1 rounded-lg bg-neutral-100 py-1 pl-3 pr-1 dark:bg-neutral-800/70">
+          <div className="flex-1 text-xs text-neutral-700 dark:text-neutral-300">
+            <span className="font-semibold">Check {savedCheck.label}:</span> {savedCheck.message}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const w = windows.find((x) => x.id === savedCheck.id);
+              if (w) loadForEdit(w);
+            }}
+            className="min-h-11 shrink-0 rounded-lg px-3 text-xs font-semibold text-blue-600"
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void acknowledgeChecks(savedCheck.id);
+              setSavedCheck(null);
+            }}
+            className="min-h-11 shrink-0 rounded-lg border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-800 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
+          >
+            Looks right
+          </button>
+        </div>
+      )}
 
       <div className="flex overflow-hidden rounded-lg border border-neutral-300 dark:border-neutral-700">
         <button
@@ -1259,20 +1360,41 @@ export default function WindowEntryPage() {
           }`}
         >
           Width
+          {draft.widths.some((w) => w > 0) && (
+            <span className="ml-1.5 font-mono font-semibold">
+              {draft.widths.length > 1
+                ? formatFraction(totalWidth(draft.widths))
+                : formatFraction(floorToEighth(draft.widths[0]))}
+            </span>
+          )}
         </button>
         <button
           type="button"
-          onClick={() => setActiveField("height")}
+          onClick={() => {
+            setActiveField("height");
+            setHeightCarried(false);
+          }}
           className={`min-h-11 flex-1 text-sm font-medium ${
             activeIsHeight ? "bg-blue-600 text-white" : "bg-white dark:bg-neutral-900"
           }`}
         >
           Height
+          {draft.height > 0 && (
+            <span className="ml-1.5 font-mono font-semibold">{formatFraction(floorToEighth(draft.height))}</span>
+          )}
+          {heightCarried && draft.height > 0 && !activeIsHeight && (
+            <span className="ml-1.5 rounded bg-amber-100 px-1 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">
+              same as last
+            </span>
+          )}
         </button>
       </div>
 
-      {!activeIsHeight && (
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Stays in Height mode, dimmed: hiding it moved the keypad by almost
+          exactly one key row between Width and Height, so "4" sat where "1"
+          had been. A tap on a panel goes back to its width. */}
+      {(
+        <div className={`flex flex-wrap items-center gap-2 ${activeIsHeight ? "opacity-60" : ""}`}>
           {draft.widths.map((w, i) => (
             <div
               key={i}
@@ -1606,20 +1728,46 @@ export default function WindowEntryPage() {
         )}
       </div>
 
-      {error && <div className="text-sm text-red-600">{error}</div>}
+      {!unit.note && !unitNoteOpen && (
+      <button
+        type="button"
+        onClick={() => setUnitNoteOpen((v) => !v)}
+        className="flex min-h-11 items-center gap-2 rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-left text-sm text-neutral-600 dark:border-neutral-700 dark:text-neutral-300"
+      >
+        <Icon name="note" className="text-neutral-500" />
+        <span className="flex-1 truncate">{unit.note || "Add a note for this unit"}</span>
+        <span className="shrink-0 text-xs text-blue-600">Edit</span>
+      </button>
+      )}
 
       {issuePanel === null && (
       <BottomBar variant="floating">
-        <button
-          type="button"
-          onClick={handleSaveNext}
-          aria-live="polite"
-          className={`min-h-14 w-full rounded-xl text-base font-semibold text-white shadow-lg transition-colors ${
-            justSaved ? "bg-green-600" : "bg-blue-600 active:bg-blue-700"
-          }`}
-        >
-          {justSaved ? "✓ Saved" : "Save · next window"}
-        </button>
+        <div className="flex w-full flex-col gap-1.5">
+          {/* Above the button, not at the foot of the page: down there it was
+              off-screen and Save looked like a dead tap. */}
+          {error && (
+            <div
+              role="alert"
+              className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-lg"
+            >
+              {error}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={handleSaveNext}
+            aria-live="polite"
+            className={`min-h-14 w-full rounded-xl px-3 text-base font-semibold text-white shadow-lg transition-colors ${
+              justSaved && !error ? "bg-emerald-700" : "bg-blue-600 active:bg-blue-700"
+            }`}
+          >
+            {justSaved && !error
+              ? `✓ Saved ${lastSaved}`
+              : editFromList
+                ? "Done — back to the list"
+                : "Save · next window"}
+          </button>
+        </div>
       </BottomBar>
       )}
         </>
@@ -1761,7 +1909,7 @@ export default function WindowEntryPage() {
               <button
                 type="button"
                 onClick={() => handleDeleteWindow(w.id)}
-                className="min-h-11 rounded-lg bg-red-50 px-3 text-sm font-medium text-red-600 dark:bg-red-950"
+                className="min-h-11 rounded-lg bg-red-50 px-3 text-sm font-medium text-red-600 dark:bg-red-950 dark:text-red-300"
               >
                 Delete
               </button>
@@ -1806,13 +1954,36 @@ export default function WindowEntryPage() {
           on a short phone it sat right on top of ✓ Mark fixed. */}
       {entryOpen === false && issuePanel === null && (
         <BottomBar variant="floating">
-          <button
-            type="button"
-            onClick={() => setEntryOpen(true)}
-            className="min-h-14 w-full rounded-xl bg-blue-600 text-base font-semibold text-white shadow-lg active:bg-blue-700"
-          >
-            + Add window
-          </button>
+          <div className="flex w-full flex-col gap-1.5">
+            {justSaved && lastSaved && (
+              <div
+                role="status"
+                className="self-center rounded-full bg-emerald-700 px-3 py-1 text-sm font-semibold text-white shadow-lg"
+              >
+                ✓ Saved {lastSaved}
+              </div>
+            )}
+            <div className="flex w-full gap-2">
+              <button
+                type="button"
+                onClick={() => setEntryOpen(true)}
+                className="min-h-14 flex-1 rounded-xl bg-blue-600 text-base font-semibold text-white shadow-lg active:bg-blue-700"
+              >
+                + Add window
+              </button>
+              {/* Measuring only: once the unit is in the install phase its
+                  state belongs to the install tiles. */}
+              {unit.status === "active" && installOf(unit) === null && windows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleUnitDone()}
+                  className="min-h-14 shrink-0 rounded-xl bg-white px-4 text-base font-semibold text-emerald-800 shadow-lg ring-1 ring-emerald-600 active:bg-emerald-50 dark:bg-neutral-900 dark:text-emerald-300"
+                >
+                  ✓ Unit done
+                </button>
+              )}
+            </div>
+          </div>
         </BottomBar>
       )}
     </main>

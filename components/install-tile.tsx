@@ -88,7 +88,7 @@ export function InstallTile({ unit, blindCount, openCount = 0, pmCount = 0, onTa
           still reads first. Skipped on N/A units and on units with nothing
           measured yet — there is no bracket count to carry up there. */}
       {state !== "na" && blindCount > 0 && (
-        <span className="text-[11px] opacity-70">
+        <span className="text-[11px] opacity-90">
           {blindCount} blind{blindCount === 1 ? "" : "s"}
         </span>
       )}

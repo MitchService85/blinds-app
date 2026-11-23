@@ -16,7 +16,7 @@ interface DeficiencyListProps {
 
 /** "Sep 6" style, for a complaint's date. */
 function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return new Date(iso).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
 }
 
 /**
@@ -75,7 +75,7 @@ export function DeficiencyList({ items, windowLabel, unitNumber, onResolve, onRe
               <button
                 type="button"
                 onClick={() => onResolve(d.id)}
-                className="min-h-11 shrink-0 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white active:bg-emerald-700"
+                className="min-h-11 shrink-0 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white active:bg-emerald-800"
               >
                 ✓ Mark fixed
               </button>

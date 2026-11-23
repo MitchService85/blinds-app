@@ -198,7 +198,10 @@ function drawLines(sheet: Sheet, input: InvoicePdfInput) {
   drawTableHeader(sheet);
   for (const line of input.invoice.lines) {
     const wrapped = wrapText(line.label || "—", 10, "regular", DESC_WIDTH);
-    const height = Math.max(1, wrapped.length) * 13 + 4;
+    // 13pt a line, plus room for the rule under the row and clear air above
+    // the next one: the rule used to sit 4pt above the next row's baseline,
+    // straight through its text.
+    const height = Math.max(1, wrapped.length) * 13 + 9;
     if (sheet.need(height + 60)) drawTableHeader(sheet);
 
     const baseline = sheet.y;
@@ -240,7 +243,7 @@ function drawLines(sheet: Sheet, input: InvoicePdfInput) {
       color: INK,
     });
     sheet.y = baseline + height;
-    sheet.push({ op: "line", x1: MARGIN, y1: sheet.y - 4, x2: RIGHT, y2: sheet.y - 4, width: 0.4, color: [0.9, 0.9, 0.9] });
+    sheet.push({ op: "line", x1: MARGIN, y1: sheet.y - 17, x2: RIGHT, y2: sheet.y - 17, width: 0.4, color: [0.9, 0.9, 0.9] });
   }
   sheet.y += 8;
 }

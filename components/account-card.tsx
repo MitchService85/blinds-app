@@ -7,8 +7,10 @@ import { useEffect, useState, type ComponentType } from "react";
  * sign out. Mirrors SyncStatus's dynamic-import guard so this component (and
  * the Settings page that renders it) still builds when lib/sync/ is absent.
  */
-export function AccountCard() {
-  const [Inner, setInner] = useState<ComponentType | null>(null);
+export function AccountCard({ onAccount }: { onAccount?: (email: string | null) => void }) {
+  const [Inner, setInner] = useState<ComponentType<{ onAccount?: (email: string | null) => void }> | null>(
+    null
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -24,5 +26,5 @@ export function AccountCard() {
     };
   }, []);
 
-  return Inner ? <Inner /> : null;
+  return Inner ? <Inner onAccount={onAccount} /> : null;
 }

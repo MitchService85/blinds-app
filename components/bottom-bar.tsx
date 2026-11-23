@@ -53,7 +53,9 @@ export function BottomBar({ children, variant = "solid" }: BottomBarProps) {
   // falls back to the solid treatment rather than to transparent buttons on
   // top of a unit list.
   const floating =
-    "bg-gradient-to-t from-white via-white/95 to-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-5 dark:from-neutral-950 dark:via-neutral-950/95";
+    // The fade above the button is see-through and must be tap-through too:
+  // it used to swallow taps on the keypad row showing behind it.
+  "pointer-events-none bg-gradient-to-t from-white via-white/95 to-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-5 dark:from-neutral-950 dark:via-neutral-950/95 [&>*]:pointer-events-auto";
 
   return (
     <>

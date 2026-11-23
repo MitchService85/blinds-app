@@ -32,6 +32,7 @@ const MAX_ROOMS_ON_TILE = 4;
  * (four rows, the Delete label running long on a unit with windows); the
  * margin above that only means it flips upward a little sooner.
  */
+const MENU_WIDTH_PX = 200;
 const MENU_HEIGHT_PX = 230;
 
 /**
@@ -66,11 +67,15 @@ export function UnitTile({
    * usable bottom is the pinned bar's top edge, read off the bar itself
    * rather than guessed, since its height changes with the safe area.
    */
+  const [menuRight, setMenuRight] = useState(false);
   function openMenu() {
     const tile = rootRef.current?.getBoundingClientRect();
     const bar = document.querySelector('[data-pinned="true"]')?.getBoundingClientRect();
     const usableBottom = bar ? bar.top : window.innerHeight;
     setMenuUp(!!tile && tile.bottom + MENU_HEIGHT_PX > usableBottom && tile.top > MENU_HEIGHT_PX);
+    // Wider than a tile so "Delete unit + 5 windows" stays on one line; hung
+    // from whichever edge keeps it on the screen.
+    setMenuRight(!!tile && tile.left + MENU_WIDTH_PX > window.innerWidth - 8);
     setMenuOpen(true);
   }
 
@@ -135,7 +140,7 @@ export function UnitTile({
       </Link>
 
       {(hasWarning || unit.note) && (
-        <div className="pointer-events-none absolute -left-1.5 -top-1.5 flex gap-0.5">
+        <div className="pointer-events-none absolute left-0.5 top-0.5 flex gap-0.5">
           {/* Tappable, because `title` is the one thing iOS never surfaces:
               there is no hover and no long-press tooltip, so the badge was a
               dead end — an amber dot that said a unit was wrong and offered
@@ -179,9 +184,12 @@ export function UnitTile({
           else openMenu();
         }}
         aria-label={`Unit ${unit.number} actions`}
-        className="absolute -right-2 -top-2 flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900/70 text-white dark:bg-white/80 dark:text-neutral-900"
+        className="absolute -right-2 -top-2 flex h-11 w-11 items-start justify-end"
       >
-        <Icon name="more" size={16} />
+        {/* A 44px target; the dot stays the size it was, in the corner. */}
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-900/70 text-white dark:bg-white/80 dark:text-neutral-900">
+          <Icon name="more" size={16} />
+        </span>
       </button>
 
       {menuOpen && (
@@ -191,9 +199,10 @@ export function UnitTile({
               rather than firing Done underneath it. */}
           <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
           <div
-            className={`absolute left-0 right-0 z-40 overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900 ${
-              menuUp ? "bottom-full mb-1" : "top-full mt-1"
-            }`}
+            className={`absolute z-40 min-w-full overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900 ${
+              menuRight ? "right-0" : "left-0"
+            } ${menuUp ? "bottom-full mb-1" : "top-full mt-1"}`}
+            style={{ width: MENU_WIDTH_PX }}
           >
             {unit.status !== "done" && (
               <button
@@ -241,7 +250,7 @@ export function UnitTile({
                 onDelete();
                 setMenuOpen(false);
               }}
-              className="block min-h-11 w-full px-3 text-left text-sm text-red-600 active:bg-red-50 dark:active:bg-red-950"
+              className="block min-h-11 w-full border-t border-neutral-200 px-3 text-left text-sm text-red-600 active:bg-red-50 dark:border-neutral-700 dark:text-red-400 dark:active:bg-red-950"
             >
               {windowCount === 0
                 ? "Delete unit"

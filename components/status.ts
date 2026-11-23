@@ -152,7 +152,7 @@ export const INSTALL_STATE_TILE_CLASSES: Record<InstallTileState, string> = {
     "bg-amber-300 text-amber-950 border-2 border-amber-500 dark:bg-amber-500 dark:text-amber-950 dark:border-amber-300",
   staged:
     "bg-white text-emerald-700 border-2 border-emerald-500 dark:bg-neutral-900 dark:text-emerald-300 dark:border-emerald-500",
-  done: "bg-emerald-500 text-white border-emerald-600 dark:bg-emerald-600 dark:border-emerald-500",
+  done: "bg-emerald-700 text-white border-emerald-800 dark:bg-emerald-700 dark:border-emerald-500",
 };
 
 /**

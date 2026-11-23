@@ -193,7 +193,7 @@ export default function HelpPage() {
         </Topic>
         <Topic id="fixes" title="Deficiency batches: going back to fix">
           <p>Going back to fix a floor&apos;s worth? On the job&apos;s page, under <b>Deficiency batches</b>, tap <b className="whitespace-nowrap">+ Start a deficiency batch</b> and tick the floors you&apos;re fixing. Every open deficiency on them goes in the list, one line each — a blind with two is two.</p>
-          <p>Work down it: pick or type what was done and tap <b className="whitespace-nowrap">✓ Fixed</b>. The card folds up, with <b>Change</b> and <b>Undo</b> if you need them, and the deficiency is marked fixed on the blind too. <b>Can&apos;t fix</b> keeps it open, with a reason — waiting on the factory, say.</p>
+          <p>Work down it: tap <b className="whitespace-nowrap">✓ Mark fixed</b> and the card folds up. <b>Add note</b> (or <b>Change</b>) says what was done, <b>Undo</b> takes it back, and the deficiency is marked fixed on the blind too. <b>Can&apos;t fix</b> keeps it open, with a reason — waiting on the factory, say.</p>
           <p><b className="whitespace-nowrap">Bill N fixes ↓</b> at the bottom takes you to <b>Bill these fixes</b>. Each blind bills as one fix per panel worked on — a bay fixed on both sides is 2. Set the <b>charge per fix</b> once; it bills everything fixed and not billed yet. Our own measure errors show <b>Our error — not charged</b>.</p>
         </Topic>
         <Topic id="pm" title="Sharing with a project manager">
@@ -212,7 +212,7 @@ export default function HelpPage() {
           <p>On a job&apos;s page, under <b>Business</b>: record the contract, log each site trip, and make an invoice from the blinds actually measured and installed. Your standard rates live in <b>Settings</b>.</p>
         </Topic>
         <Topic id="version" title="Which version am I on?">
-          <p>At the bottom of <b>Settings</b>: &ldquo;Version v2.8 · Up to date&rdquo;. If it says a newer version is available, tap <b>Reload</b>. Mention the version when you report a problem.</p>
+          <p>At the bottom of <b>Settings</b>: the version number and &ldquo;Up to date&rdquo;. If it says a newer version is available, tap <b>Reload</b>. Mention the version when you report a problem.</p>
         </Topic>
         <Topic id="demo" title="The sample job">
           <p><b>Sample Building (demo)</b> is made up, for trying things. It only shows while you&apos;re signed out and never syncs anywhere.</p>

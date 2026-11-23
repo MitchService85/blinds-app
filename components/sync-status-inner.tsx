@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSyncStatus } from "@/lib/sync";
+import { signOutWarning } from "./account-card-inner";
 
 // Chip labels stay short: this sits in a header beside two other chips, and
 // "offline — will sync" pushed the row past the edge of a small phone. The
@@ -77,7 +78,13 @@ export function SyncStatusInner() {
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4"
+          onClick={(e) => {
+            // A tap on the dimmed page closes it, as every other sheet does.
+            if (e.target === e.currentTarget) setOpen(false);
+          }}
+        >
           <div className="w-full max-w-sm rounded-2xl bg-white p-4 dark:bg-neutral-900">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-base font-semibold">
@@ -86,7 +93,7 @@ export function SyncStatusInner() {
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="min-h-9 px-2 text-sm text-neutral-500"
+                className="-my-1 -mr-2 min-h-11 px-3 text-sm text-neutral-500"
               >
                 Close
               </button>
@@ -126,7 +133,11 @@ export function SyncStatusInner() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => status.signOut()}
+                  onClick={() => {
+                    // Signing out drops whatever has not uploaded: ask, with
+                    // the count, the same as Settings does.
+                    if (window.confirm(signOutWarning(status.pendingCount))) void status.signOut();
+                  }}
                   className="min-h-12 w-full rounded-lg bg-neutral-100 text-sm font-medium dark:bg-neutral-800"
                 >
                   Sign out

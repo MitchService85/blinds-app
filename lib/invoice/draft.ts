@@ -196,3 +196,11 @@ export function formatInvoiceDate(isoDate: string): string {
     timeZone: "UTC",
   });
 }
+
+/** "Nov 23, 2026" from a timestamp, on the day it was here — the same shape
+ * as every other date on an invoice. */
+export function formatMoment(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" });
+}

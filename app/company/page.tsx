@@ -15,7 +15,7 @@ import { AccountCard } from "@/components/account-card";
 import { emptyBilling } from "@/lib/invoice/draft";
 import { parseDollarsToCents } from "@/lib/pricing";
 import type { Company, CompanyBilling, Membership } from "@/lib/types";
-import { BackButton } from "@/components/back-button";
+import { BackHistoryButton } from "@/components/back-button";
 import { BuildStamp } from "@/components/build-stamp";
 
 /**
@@ -39,6 +39,7 @@ export default function CompanyPage() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
+  const [myEmail, setMyEmail] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const [c, m] = await Promise.all([getCompany(), listMembers()]);
@@ -115,9 +116,21 @@ export default function CompanyPage() {
     triggerSyncIfAvailable();
   }
 
+  // Links arrive as /company#rates or #invoicing, but the sections only exist
+  // once the company has loaded — after the browser has given up on the hash.
+  useEffect(() => {
+    if (loading) return;
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, [loading]);
+
   if (loading) {
     return <main className="p-4 text-sm text-neutral-500">Loading…</main>;
   }
+
+  const me = myEmail ? members.find((m) => m.email === myEmail.toLowerCase()) : undefined;
+  // Signed out is the sample company, where the team is there to try out.
+  const canManage = me ? me.role === "admin" : myEmail === null;
 
   // No company row yet means signed out, or signed in but not yet synced —
   // which is exactly when someone comes to this screen looking for the
@@ -127,7 +140,7 @@ export default function CompanyPage() {
     return (
       <main className="flex flex-col gap-5 p-4">
         <header className="flex items-center gap-3">
-          <BackButton href="/" label="Back to all jobs" />
+          <BackHistoryButton label="Back" fallbackHref="/" />
           <h1 className="text-xl font-semibold">Settings</h1>
         </header>
         <p className="text-sm text-neutral-500">
@@ -142,7 +155,7 @@ export default function CompanyPage() {
   return (
     <main className="flex flex-1 flex-col gap-5 p-4 pb-24">
       <header className="safe-sticky-top sticky z-20 -mx-4 flex items-center gap-3 bg-white/95 px-4 pb-3 backdrop-blur dark:bg-neutral-950/95">
-        <BackButton href="/" label="Back to all jobs" />
+        <BackHistoryButton label="Back" fallbackHref="/" />
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold">Settings</h1>
           <div className="text-sm text-neutral-500">{company.name || "Your company"}</div>
@@ -152,48 +165,126 @@ export default function CompanyPage() {
         )}
       </header>
 
+      <RatesSection billing={company.billing ?? emptyBilling()} onChange={patchBilling} />
+      <BillingSection billing={company.billing ?? emptyBilling()} onChange={patchBilling} />
+
+      <h2 className="-mb-3 text-sm font-semibold text-neutral-500">Company</h2>
+      <section className="flex flex-col gap-3">
+        <div>
+          <label className="mb-1 block text-sm text-neutral-500" htmlFor="company-name">
+            Company name
+          </label>
+          <input
+            id="company-name"
+            type="text"
+            value={company.name}
+            onChange={(e) => patch({ name: e.target.value })}
+            className="min-h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+          />
+        </div>
+
+        <div>
+          <div className="mb-1 text-sm text-neutral-500">
+            Logo <span className="text-neutral-500">(printed on invoices)</span>
+          </div>
+          <div className="flex items-center gap-3">
+            {company.logo ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={company.logo}
+                  alt="Company logo"
+                  className="h-16 w-16 rounded-lg border border-neutral-300 object-contain dark:border-neutral-700"
+                />
+                <button
+                  type="button"
+                  onClick={() => patch({ logo: "" })}
+                  className="min-h-11 rounded-lg bg-neutral-100 px-4 text-sm font-medium dark:bg-neutral-800"
+                >
+                  Remove
+                </button>
+              </>
+            ) : (
+              <label className="flex h-16 w-16 cursor-pointer items-center justify-center rounded-lg border border-dashed border-neutral-300 text-2xl text-neutral-500 dark:border-neutral-700">
+                +
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleLogo(f);
+                  }}
+                />
+              </label>
+            )}
+          </div>
+        </div>
+
+      </section>
+
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-neutral-500">Team</h2>
 
-        {members.map((m) => (
-          <div
-            key={m.id}
-            className="flex items-center gap-2 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800"
-          >
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">{m.email}</div>
-              <div className="text-xs text-neutral-500">
-                {m.role === "admin" ? "Admin" : "Member"}
-                {m.status === "invited" && " · invited, not signed in yet"}
+        {members.map((m) => {
+          const isMe = me?.id === m.id;
+          return (
+            <div
+              key={m.id}
+              className="flex flex-col gap-2 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800"
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-medium break-all">{m.email}</div>
+                <div className="text-xs text-neutral-500">
+                  {m.role === "admin" ? "Admin" : "Member"}
+                  {isMe && " · you"}
+                  {m.status === "invited" && " · invited, not signed in yet"}
+                </div>
               </div>
+              {/* Never on your own row: one slip there removes the only admin
+                  or locks you out of this screen. */}
+              {canManage && !isMe && (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const toAdmin = m.role !== "admin";
+                      if (
+                        window.confirm(
+                          toAdmin
+                            ? `Make ${m.email} an admin? Admins can change rates, invoices and the team.`
+                            : `Make ${m.email} a member? They keep measuring but can no longer change the team.`
+                        )
+                      ) {
+                        void setMemberRole(m.id, toAdmin ? "admin" : "member").then(refresh);
+                      }
+                    }}
+                    className="min-h-11 flex-1 rounded-lg bg-neutral-100 px-3 text-sm font-medium dark:bg-neutral-800"
+                  >
+                    {m.role === "admin" ? "Make member" : "Make admin"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Remove ${m.email}? They lose access immediately, and their measurements stay with the company.`
+                        )
+                      ) {
+                        void removeMember(m.id).then(refresh);
+                      }
+                    }}
+                    className="min-h-11 flex-1 rounded-lg bg-red-50 px-3 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300"
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                void setMemberRole(m.id, m.role === "admin" ? "member" : "admin").then(refresh);
-              }}
-              className="min-h-9 shrink-0 rounded-lg bg-neutral-100 px-2.5 text-xs font-medium dark:bg-neutral-800"
-            >
-              {m.role === "admin" ? "Make member" : "Make admin"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Remove ${m.email}? They lose access immediately, and their measurements stay with the company.`
-                  )
-                ) {
-                  void removeMember(m.id).then(refresh);
-                }
-              }}
-              className="min-h-9 shrink-0 rounded-lg bg-red-50 px-2.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300"
-            >
-              Remove
-            </button>
-          </div>
-        ))}
+          );
+        })}
 
+        {canManage && (
         <div className="mt-1 flex flex-col gap-2 rounded-lg border border-dashed border-neutral-300 p-3 dark:border-neutral-700">
           <label className="text-xs text-neutral-500" htmlFor="invite-email">
             Invite someone by email. They join when they first sign in.
@@ -223,79 +314,10 @@ export default function CompanyPage() {
           </div>
           {inviteError && <div className="text-xs text-red-600">{inviteError}</div>}
         </div>
+        )}
       </section>
 
-      <h2 className="-mb-3 text-sm font-semibold text-neutral-500">Company</h2>
-      <section className="flex flex-col gap-3">
-        <div>
-          <label className="mb-1 block text-sm text-neutral-500" htmlFor="company-name">
-            Company name
-          </label>
-          <input
-            id="company-name"
-            type="text"
-            value={company.name}
-            onChange={(e) => patch({ name: e.target.value })}
-            className="min-h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm dark:border-neutral-700 dark:bg-neutral-900"
-          />
-        </div>
-
-        <div>
-          <div className="mb-1 text-sm text-neutral-500">
-            Logo <span className="text-neutral-500">(printed on quotes)</span>
-          </div>
-          <div className="flex items-center gap-3">
-            {company.logo ? (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={company.logo}
-                  alt="Company logo"
-                  className="h-16 w-16 rounded-lg border border-neutral-300 object-contain dark:border-neutral-700"
-                />
-                <button
-                  type="button"
-                  onClick={() => patch({ logo: "" })}
-                  className="min-h-9 rounded-lg bg-neutral-100 px-3 text-xs font-medium dark:bg-neutral-800"
-                >
-                  Remove
-                </button>
-              </>
-            ) : (
-              <label className="flex h-16 w-16 cursor-pointer items-center justify-center rounded-lg border border-dashed border-neutral-300 text-2xl text-neutral-500 dark:border-neutral-700">
-                +
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void handleLogo(f);
-                  }}
-                />
-              </label>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm text-neutral-500" htmlFor="quote-footer">
-            Quote footer <span className="text-neutral-500">(optional)</span>
-          </label>
-          <textarea
-            id="quote-footer"
-            value={company.quote_footer}
-            onChange={(e) => patch({ quote_footer: e.target.value })}
-            placeholder="e.g. Prices valid 30 days. HST extra."
-            rows={2}
-            className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
-          />
-        </div>
-      </section>
-
-      <BillingSection billing={company.billing ?? emptyBilling()} onChange={patchBilling} />
-
-      <AccountCard />
+      <AccountCard onAccount={setMyEmail} />
       <BuildStamp />
     </main>
   );
@@ -314,11 +336,12 @@ function BillingSection({
   billing: CompanyBilling;
   onChange: (next: Partial<CompanyBilling>) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  // Mounted only once the company has loaded, so this runs in the browser.
+  const [open, setOpen] = useState(() => window.location.hash === "#invoicing");
   const filled = Boolean(billing.hst_number.trim() && billing.address.trim());
 
   return (
-    <section className="flex flex-col gap-2">
+    <section id="invoicing" className="flex scroll-mt-20 flex-col gap-2">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -389,35 +412,6 @@ function BillingSection({
             value={billing.payment_instructions}
             onChange={(v) => onChange({ payment_instructions: v })}
           />
-          <div className="mt-1 border-t border-neutral-200 pt-3 dark:border-neutral-800">
-            <div className="mb-2 text-sm font-semibold text-neutral-500">Labour rates</div>
-            <div className="mb-3 text-xs text-neutral-500">
-              Charged on every job on top of the contract. Leave a rate blank when you don&apos;t bill
-              that line.
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <RateField
-                label="Install, per blind"
-                cents={billing.install_per_blind_cents ?? null}
-                onChange={(v) => onChange({ install_per_blind_cents: v })}
-              />
-              <RateField
-                label="Removal, per old blind"
-                cents={billing.removal_per_blind_cents ?? null}
-                onChange={(v) => onChange({ removal_per_blind_cents: v })}
-              />
-              <RateField
-                label="Motorized premium, per blind"
-                cents={billing.motorized_premium_cents ?? null}
-                onChange={(v) => onChange({ motorized_premium_cents: v })}
-              />
-              <RateField
-                label="Trip charge, per trip"
-                cents={billing.trip_charge_cents ?? null}
-                onChange={(v) => onChange({ trip_charge_cents: v })}
-              />
-            </div>
-          </div>
           <BillingField
             label="Default bill to"
             hint="Prefilled on every new invoice — usually the office you send them all to."
@@ -477,6 +471,50 @@ function BillingField({
   );
 }
 
+/** What a blind, a removal, a motor and a trip are charged at — the numbers
+ * every job's Money card is built from, so they sit at the top, open. */
+function RatesSection({
+  billing,
+  onChange,
+}: {
+  billing: CompanyBilling;
+  onChange: (next: Partial<CompanyBilling>) => void;
+}) {
+  return (
+    <section id="rates" className="flex scroll-mt-20 flex-col gap-2">
+      <h2 className="text-sm font-semibold text-neutral-500">Labour rates</h2>
+      <div className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+        <div className="mb-3 text-xs text-neutral-500">
+          Charged on every job on top of the contract. Leave a rate blank when you don&apos;t bill
+          that line.
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <RateField
+            label="Install, per blind"
+            cents={billing.install_per_blind_cents ?? null}
+            onChange={(v) => onChange({ install_per_blind_cents: v })}
+          />
+          <RateField
+            label="Removal, per old blind"
+            cents={billing.removal_per_blind_cents ?? null}
+            onChange={(v) => onChange({ removal_per_blind_cents: v })}
+          />
+          <RateField
+            label="Motorized, per blind"
+            cents={billing.motorized_premium_cents ?? null}
+            onChange={(v) => onChange({ motorized_premium_cents: v })}
+          />
+          <RateField
+            label="Trip charge, per trip"
+            cents={billing.trip_charge_cents ?? null}
+            onChange={(v) => onChange({ trip_charge_cents: v })}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** A dollar amount held as text while typing, stored as integer cents. */
 function RateField({
   label,
@@ -513,6 +551,11 @@ function RateField({
           }`}
         />
       </div>
+      {invalid && (
+        <span className="mt-1 block text-xs text-red-600 dark:text-red-400">
+          Not an amount — not saved
+        </span>
+      )}
     </label>
   );
 }

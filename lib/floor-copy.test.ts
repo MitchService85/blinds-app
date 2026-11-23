@@ -28,3 +28,16 @@ describe("compareFloorLabels", () => {
     expect(sorted).toEqual(["Batch 1", "Level 2", "Level 10", "All Levels", "Penthouse"]);
   });
 });
+
+describe("nextFloorLabel with names already taken", () => {
+  it("skips a floor that already exists", () => {
+    expect(nextFloorLabel("Level 4", ["Level 4", "Level 5"])).toBe("Level 6");
+    expect(nextFloorLabel("Level 4", ["level 5 ", "LEVEL 6"])).toBe("Level 7");
+  });
+  it("numbers a second copy of an unnumbered floor", () => {
+    expect(nextFloorLabel("Lobby", ["Lobby", "Lobby copy"])).toBe("Lobby copy 2");
+  });
+  it("is unchanged when nothing clashes", () => {
+    expect(nextFloorLabel("Level 4", ["Level 4"])).toBe("Level 5");
+  });
+});

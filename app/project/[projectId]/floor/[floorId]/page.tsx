@@ -35,7 +35,7 @@ import { floorSettingParts } from "@/lib/floor-summary";
 import { findDuplicateUnitNumbers, mergeUnits } from "@/lib/merge-units";
 import { BottomBar } from "@/components/bottom-bar";
 import { deficiencySummary } from "@/components/window-issue";
-import { deficiencyOpen, isCrewIssue } from "@/lib/issues";
+import { deficiencyOpen, inWalkOrder, isCrewIssue } from "@/lib/issues";
 import { PmChip } from "@/components/deficiency-list";
 import { adoptLegacyIssues, listDeficiencies } from "@/lib/db";
 import type { Deficiency } from "@/lib/types";
@@ -232,8 +232,8 @@ export default function FloorPage() {
           key: `hold-${u.id}`, unit: u, label: "On hold",
           text: u.note.trim() || "no reason noted yet", pm: null, href: base + u.id,
         });
-      for (const d of deficiencies) {
-        if (d.unit_id !== u.id || !deficiencyOpen(d)) continue;
+      const own = deficiencies.filter((d) => d.unit_id === u.id && deficiencyOpen(d));
+      for (const d of inWalkOrder(own, (id) => ws.get(id)?.sort_order)) {
         const w = d.window_id ? ws.get(d.window_id) : undefined;
         rows.push({
           key: d.id, unit: u,
@@ -246,7 +246,21 @@ export default function FloorPage() {
     }
     return rows;
   }, [units, windowsByUnit, deficiencies, projectId, floorId]);
-  const [showAllToFix, setShowAllToFix] = useState(false);
+  // Remembered with the screen: Back from fixing row 8 of 12 used to return
+  // to a list folded to five again.
+  const [showAllToFix, setShowAllToFixState] = useState(() => recallScreen<boolean>(`${screenKey}:showAll`) ?? false);
+  const setShowAllToFix = (update: (v: boolean) => boolean) =>
+    setShowAllToFixState((v) => {
+      const next = update(v);
+      rememberScreen<boolean>(`${screenKey}:showAll`, next);
+      return next;
+    });
+  /** Which unit a window belongs to, for linking a measurement check to its blind. */
+  const unitOfWindow = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const [unitId, ws] of windowsByUnit) for (const w of ws) m.set(w.id, unitId);
+    return m;
+  }, [windowsByUnit]);
 
   /** The running count of recuts the factory owes (their error, they pay). */
   const factoryRecuts = useMemo(() => {
@@ -286,6 +300,7 @@ export default function FloorPage() {
     setNewUnitNumber(nextUnitNumber());
     setUnitInputPristine(true);
     setAddError(null);
+    setAddedUnit(null);
     setAddingUnit(true);
     // The panel renders below a long grid, behind the sticky Save & exit bar
     // (and the keyboard on iOS) — bring it into view once it exists. The
@@ -304,6 +319,7 @@ export default function FloorPage() {
   // duplicate check against the same stale `units` and create two tiles
   // with one number — which then trips the two-phones merge banner.
   const addUnitBusyRef = useRef(false);
+  const [addedUnit, setAddedUnit] = useState<string | null>(null);
 
   async function handleAddUnit() {
     if (addUnitBusyRef.current) return;
@@ -318,9 +334,21 @@ export default function FloorPage() {
     }
     addUnitBusyRef.current = true;
     try {
-      await createUnit({ floor_id: floorId, number, status: "active", sort_order: units.length });
-      setAddingUnit(false);
+      const created = await createUnit({ floor_id: floorId, number, status: "active", sort_order: units.length });
+      // Stay open with the next number ready: a floor is added in one go, and
+      // closing after each unit meant two taps and a keyboard bounce apiece.
+      setNewUnitNumber(
+        suggestUnitNumber([...units, created], floor?.label ?? "", project?.building_type ?? "residential")
+      );
+      setUnitInputPristine(true);
+      setAddedUnit(number);
       await refresh();
+      requestAnimationFrame(() => {
+        const input = addUnitPanelRef.current?.querySelector("input");
+        input?.focus();
+        input?.select();
+        addUnitPanelRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      });
     } finally {
       addUnitBusyRef.current = false;
     }
@@ -658,6 +686,18 @@ export default function FloorPage() {
               Delete floor
             </button>
           </div>
+          {/* This card pushes the unit grid a screen down; without a way out
+              here the only close was to scroll back up to the summary. */}
+          <button
+            type="button"
+            onClick={() => {
+              setEditingDefaults(false);
+              window.scrollTo({ top: 0 });
+            }}
+            className="min-h-11 w-full rounded-lg bg-blue-600 text-sm font-semibold text-white"
+          >
+            Done
+          </button>
         </div>
       )}
 
@@ -680,17 +720,35 @@ export default function FloorPage() {
             </button>
           </div>
           <ul className="flex flex-col gap-1">
-            {shownWarnings.items.map((w) => (
-              <li key={w.window_id} className="flex items-start gap-1.5">
-                <Icon name="help" size={14} className="mt-0.5 shrink-0 text-neutral-500" />
-                <span>
-                  <b>Check:</b> {w.unit_number}-{w.tag} {w.message}
-                </span>
-              </li>
-            ))}
+            {shownWarnings.items.map((w) => {
+              const unitId = unitOfWindow.get(w.window_id);
+              const body = (
+                <>
+                  <Icon name="help" size={14} className="mt-0.5 shrink-0 text-neutral-500" />
+                  <span className="flex-1">
+                    <b>Check:</b> {w.unit_number}-{w.tag} {w.message}
+                  </span>
+                </>
+              );
+              return (
+                <li key={w.window_id}>
+                  {unitId ? (
+                    <Link
+                      href={`/project/${projectId}/floor/${floorId}/unit/${unitId}#w-${w.window_id}`}
+                      className="-mx-1 flex min-h-11 items-start gap-1.5 rounded-lg px-1 py-1.5 active:bg-neutral-200 dark:active:bg-neutral-700"
+                    >
+                      {body}
+                      <span aria-hidden className="shrink-0 text-neutral-500">›</span>
+                    </Link>
+                  ) : (
+                    <div className="flex items-start gap-1.5 py-1.5">{body}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           <div className="mt-2 text-xs text-neutral-600 dark:text-neutral-400">
-            Open the blind named above and tap “Looks right” to clear it.
+            Tap one to open that blind, then Edit it or tap “Looks right”.
           </div>
         </div>
       )}
@@ -731,7 +789,7 @@ export default function FloorPage() {
               <button
                 type="button"
                 onClick={() => void handleMergeDuplicates(number, ids)}
-                className="min-h-9 shrink-0 rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white active:bg-amber-700"
+                className="min-h-11 shrink-0 rounded-lg bg-amber-700 px-3 text-xs font-semibold text-white active:bg-amber-800"
               >
                 Merge
               </button>
@@ -821,6 +879,11 @@ export default function FloorPage() {
             className="min-h-12 w-full rounded-lg border border-neutral-300 px-3 text-lg dark:border-neutral-700 dark:bg-neutral-900"
           />
           {addError && <div className="mt-1 text-sm text-red-600">{addError}</div>}
+          {!addError && addedUnit && (
+            <div role="status" className="mt-1 text-sm text-emerald-700 dark:text-emerald-400">
+              ✓ Added {addedUnit}. Add the next, or Done.
+            </div>
+          )}
           <div className="mt-3 flex gap-2">
             <button
               type="button"
@@ -834,7 +897,7 @@ export default function FloorPage() {
               onClick={() => setAddingUnit(false)}
               className="min-h-11 rounded-lg bg-neutral-100 px-4 text-sm dark:bg-neutral-800"
             >
-              Cancel
+              {addedUnit ? "Done" : "Cancel"}
             </button>
           </div>
         </div>

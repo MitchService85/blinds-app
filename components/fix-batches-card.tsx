@@ -29,7 +29,7 @@ interface FloorOption {
  * Hidden entirely on a job with no deficiencies and no batches — a crew that
  * only measures never needs to see it.
  */
-export function FixBatchesCard({ projectId }: { projectId: string }) {
+export function FixBatchesCard({ projectId, refreshKey = 0 }: { projectId: string; refreshKey?: number }) {
   const router = useRouter();
   const [batches, setBatches] = useState<FixBatch[]>([]);
   const [items, setItems] = useState<FixItem[]>([]);
@@ -60,7 +60,7 @@ export function FixBatchesCard({ projectId }: { projectId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [projectId, remote]);
+  }, [projectId, remote, refreshKey]);
 
   if (!floors) return null;
   // A deficiency still waiting in a batch is not gathered twice. A fixed one

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSyncStatus } from "@/lib/sync";
+import { SyncStatus } from "./sync-status";
 
 const STATE_LINE: Record<string, string> = {
   "local-only": "This build doesn't sync — measurements stay on this phone.",
@@ -41,9 +42,14 @@ export function signOutWarning(pendingCount: number): string {
   );
 }
 
-export function AccountCardInner() {
+export function AccountCardInner({ onAccount }: { onAccount?: (email: string | null) => void }) {
   const status = useSyncStatus();
   const [busy, setBusy] = useState(false);
+  // Settings needs to know whose phone this is (which Team row is "you").
+  const email = status.signedIn ? status.email : null;
+  useEffect(() => {
+    onAccount?.(email);
+  }, [email, onAccount]);
 
   const line =
     status.state === "pending"
@@ -92,9 +98,10 @@ export function AccountCardInner() {
             </button>
           </div>
         ) : (
-          <p className="text-xs text-neutral-500">
-            Tap the status at the top of the home screen to sign in.
-          </p>
+          <div className="flex items-center gap-3">
+            <SyncStatus />
+            <span className="text-xs text-neutral-500">Tap to sign in and share with the crew.</span>
+          </div>
         )}
       </div>
     </section>

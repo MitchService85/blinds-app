@@ -1,7 +1,7 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Icon } from "@/components/icon";
 import type { Floor, Unit, WindowRecord } from "@/lib/types";
 import { checkFloor, type MeasurementWarning } from "@/lib/checks";
 import { buildExportInput, countBlinds, localDateISO } from "@/lib/export/build-input";
@@ -50,6 +50,8 @@ export function ExportButton({
   const [review, setReview] = useState<{
     warnings: MeasurementWarning[];
     diff: ExportDiff | null;
+    /** Units with nothing measured that are not marked N/A. */
+    empty: string[];
   } | null>(null);
 
   // Keyed on the pieces the export actually reads, not on floor object
@@ -62,6 +64,11 @@ export function ExportButton({
     [projectName, floor.id, floor.label, floor.defaults, units, windowsByUnit]
   );
   const history = useExportHistory(floor.id, input);
+  const unitOfWindow = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const [unitId, ws] of windowsByUnit) for (const w of ws) m.set(w.id, unitId);
+    return m;
+  }, [windowsByUnit]);
 
   async function handleExportClick() {
     const exportableUnits = units.filter((u) => u.status !== "na");
@@ -91,8 +98,15 @@ export function ExportButton({
     }
     const diff = resolved && !resolved.identical ? resolved : null;
 
-    if (warnings.length > 0 || diff) {
-      setReview({ warnings, diff });
+    // Units still empty go to the factory as nothing at all, and nothing on
+    // the sheet says they are missing — so say it here, once, before it goes.
+    const empty =
+      totalWindows === 0
+        ? []
+        : exportableUnits.filter((u) => (windowsByUnit.get(u.id)?.length ?? 0) === 0).map((u) => u.number);
+
+    if (warnings.length > 0 || diff || empty.length > 0) {
+      setReview({ warnings, diff, empty });
       return;
     }
 
@@ -202,17 +216,50 @@ export function ExportButton({
                 <ChangeList diff={review.diff} since={history.last?.exported_at} />
               )}
 
+              {review.empty.length > 0 && (
+                <div className="mt-3 rounded-lg bg-neutral-100 px-3 py-2 text-sm text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200">
+                  <b>
+                    {review.empty.length} {review.empty.length === 1 ? "unit has" : "units have"} nothing
+                    measured
+                  </b>{" "}
+                  and will not be on the sheet: {review.empty.slice(0, 12).join(", ")}
+                  {review.empty.length > 12 && ` and ${review.empty.length - 12} more`}. Mark a unit N/A if
+                  it has no blinds.
+                </div>
+              )}
+
               {review.warnings.length > 0 && (
                 <>
                   <div className="mb-1 mt-3 text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
                     Check these
                   </div>
-                  <ul className="flex flex-col gap-2 text-sm text-amber-800 dark:text-amber-300">
-                    {review.warnings.map((w) => (
-                      <li key={w.window_id}>
-                        <Icon name="alert" size={14} /> {w.unit_number}-{w.tag}: {w.message}
-                      </li>
-                    ))}
+                  {/* Neutral, and each one a way to its blind: a check is a
+                      question, not a fault, and "open the blind named above"
+                      was a dead end from inside this sheet. */}
+                  <ul className="flex flex-col gap-1 text-sm text-neutral-800 dark:text-neutral-200">
+                    {review.warnings.map((w) => {
+                      const unitId = unitOfWindow.get(w.window_id);
+                      const text = (
+                        <span className="flex-1">
+                          <b>Check:</b> {w.unit_number}-{w.tag} {w.message}
+                        </span>
+                      );
+                      return (
+                        <li key={w.window_id}>
+                          {unitId ? (
+                            <Link
+                              href={`/project/${floor.project_id}/floor/${floor.id}/unit/${unitId}#w-${w.window_id}`}
+                              className="flex min-h-11 items-center gap-2 rounded-lg bg-neutral-100 px-3 py-1.5 active:bg-neutral-200 dark:bg-neutral-800 dark:active:bg-neutral-700"
+                            >
+                              {text}
+                              <span aria-hidden className="shrink-0 text-neutral-500">›</span>
+                            </Link>
+                          ) : (
+                            <div className="rounded-lg bg-neutral-100 px-3 py-1.5 dark:bg-neutral-800">{text}</div>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </>
               )}

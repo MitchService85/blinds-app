@@ -51,3 +51,17 @@ export async function legacyIssueId(w: Pick<WindowRecord, "id"> & Partial<Legacy
   const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
+
+/**
+ * A unit's deficiencies in the order the unit screen and a batch list them:
+ * blind by blind as they hang, oldest first on each, the whole-unit ones
+ * leading. The floor list and the install sheet used newest-first, which
+ * split one blind's two rows around another blind's.
+ */
+export function inWalkOrder<T extends Pick<Deficiency, "window_id" | "raised_at">>(
+  defs: T[],
+  sortOrderOf: (windowId: string) => number | undefined
+): T[] {
+  const place = (d: T) => (d.window_id ? (sortOrderOf(d.window_id) ?? Number.MAX_SAFE_INTEGER) : -1);
+  return [...defs].sort((a, b) => place(a) - place(b) || a.raised_at.localeCompare(b.raised_at));
+}

@@ -150,6 +150,10 @@ export function MoneyCard({ project, onProjectChange, tripsVersion = 0 }: MoneyC
         company.billing.trip_charge_cents != null)
   );
 
+  // Trips ticked billable that the bill leaves out because no rate is set.
+  const billableTrips = tripLog.filter((t) => t.billable).length;
+  const tripRateMissing = billableTrips > 0 && pricing?.trip_charge_cents == null;
+
   async function handleInvoiceExport() {
     if (!pricing || !floors || !invoice || exporting) return;
     setExporting(true);
@@ -187,6 +191,19 @@ export function MoneyCard({ project, onProjectChange, tripsVersion = 0 }: MoneyC
    * decides what actually goes on the invoice. */
   async function handleNewInvoice() {
     if (!invoice || !floors || creating) return;
+    // A new draft always starts from the whole job. On a job that has been
+    // invoiced already that is a second bill for the same work unless the
+    // lines are trimmed, so say so before making it.
+    const earlier = invoices.filter((i) => i.project_id === project.id);
+    if (
+      earlier.length > 0 &&
+      !confirm(
+        `This job already has ${earlier.length === 1 ? "an invoice" : `${earlier.length} invoices`} (${earlier
+          .map((i) => i.number || "untitled")
+          .join(", ")}).\n\nA new one starts with every line for the whole job again. Take off anything already billed before you send it.\n\nMake a new invoice?`
+      )
+    )
+      return;
     setCreating(true);
     try {
       const draft = buildDraft({
@@ -217,7 +234,7 @@ export function MoneyCard({ project, onProjectChange, tripsVersion = 0 }: MoneyC
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="-my-2 flex min-h-10 items-center px-2 text-sm text-blue-600"
+            className="-my-2.5 -mr-2 flex min-h-11 items-center px-3 text-sm text-blue-600"
           >
             Edit
           </button>
@@ -254,10 +271,20 @@ export function MoneyCard({ project, onProjectChange, tripsVersion = 0 }: MoneyC
             {!ratesSet && (
               <div className="mt-2 text-xs text-neutral-500">
                 No labour rates set yet.{" "}
-                <Link href="/company" className="text-blue-600 underline">
+                <Link href="/company#rates" className="text-blue-600 underline">
                   Add them in Settings
                 </Link>{" "}
                 to bill install, removal, motorized and trips.
+              </div>
+            )}
+            {ratesSet && tripRateMissing && (
+              <div className="mt-2 text-xs text-neutral-500">
+                {billableTrips} billable {billableTrips === 1 ? "trip is" : "trips are"} not on this
+                bill: there is no trip rate.{" "}
+                <Link href="/company#rates" className="text-blue-600 underline">
+                  Set one in Settings
+                </Link>
+                .
               </div>
             )}
             {invoice.lines.length > 0 && (
@@ -265,7 +292,7 @@ export function MoneyCard({ project, onProjectChange, tripsVersion = 0 }: MoneyC
                 type="button"
                 onClick={() => void handleInvoiceExport()}
                 disabled={exporting}
-                className="mt-3 min-h-11 w-full rounded-lg bg-neutral-800 text-sm font-medium text-white active:bg-neutral-700 disabled:opacity-60 dark:bg-neutral-100 dark:text-neutral-900"
+                className="mt-3 min-h-11 w-full rounded-lg bg-neutral-100 text-sm font-medium active:bg-neutral-200 disabled:opacity-60 dark:bg-neutral-800 dark:active:bg-neutral-700"
               >
                 {exporting ? "Exporting…" : "Job cost summary (.xlsx)"}
               </button>
@@ -312,7 +339,7 @@ export function MoneyCard({ project, onProjectChange, tripsVersion = 0 }: MoneyC
           type="button"
           onClick={() => void handleNewInvoice()}
           disabled={!invoice || creating}
-          className="mt-2 min-h-11 w-full rounded-lg bg-neutral-100 text-sm font-medium disabled:opacity-50 dark:bg-neutral-800"
+          className="mt-2 min-h-11 w-full rounded-lg bg-blue-600 text-sm font-semibold text-white active:bg-blue-700 disabled:bg-neutral-100 disabled:font-medium disabled:text-neutral-400 dark:disabled:bg-neutral-800"
         >
           {creating ? "Creating…" : "+ New invoice"}
         </button>
@@ -498,7 +525,7 @@ function PricingSheet({ initial, onSave, onClose }: PricingSheetProps) {
         </label>
         <div className="text-xs text-neutral-500">
           Labour rates (install, removal, motorized, trips) are set once for the whole company in{" "}
-          <Link href="/company" className="underline">
+          <Link href="/company#rates" className="underline">
             Settings
           </Link>
           .

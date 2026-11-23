@@ -330,6 +330,11 @@ export async function duplicateFloor(sourceFloorId: string, newLabel: string): P
         panel_controls: w.panel_controls ?? null,
         checks_ack: false,
         tight_override: w.tight_override ?? null,
+        // The per-window Measure ("Finished" on a Tight floor). Left out, the
+        // copy exported that blind at the floor default — a wrong-size blind.
+        // Only when the source has one: an old row carries just the legacy
+        // tight_override above, and a null here would wipe it.
+        ...(w.measure_override !== undefined ? { measure_override: w.measure_override } : {}),
         chain_length: w.chain_length ?? null,
         motorized_override: w.motorized_override ?? null,
         deduct: w.deduct,

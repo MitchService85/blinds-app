@@ -173,7 +173,11 @@ export default function Home() {
       // your company's real jobs and not the sandbox. The server already
       // refuses another tenant's rows — this is the local half, so a shared
       // or borrowed phone cannot show a client's work to whoever picks it up.
-      const visible = projects.filter((p) => (signedIn ? !isDemoRow(p) : isDemoRow(p)));
+      // A job started on this phone while signed out carries no company yet
+      // (it is stamped on the first upload after sign-in). It is this phone's
+      // own work, not another tenant's, and used to vanish from this list the
+      // moment it was created.
+      const visible = projects.filter((p) => (signedIn ? !isDemoRow(p) : isDemoRow(p) || !p.company_id));
 
       const nextRows: ProjectRow[] = visible.map((project) => {
         const floorProgress: FloorProgress[] = (floorsByProject.get(project.id) ?? []).map(
@@ -286,7 +290,7 @@ export default function Home() {
         >
           <Stat label={overview.jobs === 1 ? "job" : "jobs"} value={String(overview.jobs)} />
           <Stat label="blinds" value={overview.blinds.toLocaleString("en-CA")} />
-          <Stat label="to install" value={String(overview.to_install)} />
+          <Stat label="units to install" value={String(overview.to_install)} />
           <Stat
             label="blocked"
             value={String(overview.blocked)}
