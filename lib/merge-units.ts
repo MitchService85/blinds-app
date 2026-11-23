@@ -50,6 +50,7 @@ export function planUnitMerge(keep: Unit, drop: Unit): Partial<Unit> {
     status: keep.status === "done" && drop.status === "done" ? "done" : "active",
     install: rank(keep.install) <= rank(drop.install) ? keep.install : drop.install,
     install_blocked: keep.install_blocked || drop.install_blocked,
+    install_hold: Boolean(keep.install_hold || drop.install_hold),
   };
 }
 

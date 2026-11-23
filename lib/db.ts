@@ -18,7 +18,7 @@ import type {
 import { DEMO_COMPANY_ID, getCompanyIdSync, setCompanyIdCache } from "./tenant";
 import { carryUnitNumber, compareFloorLabels } from "./floor-copy";
 import { notifyLocalWrite } from "./sync-events";
-import { CREW, deficiencyOpen, hasLegacyIssue, legacyIssueId, legacyIssueOpen } from "./issues";
+import { CREW, deficiencyOpen, hasLegacyIssue, legacyIssueId, legacyIssueOpen, liftsWhenClear } from "./issues";
 import { dropsWithDeficiency, followsDeficiencyNote } from "./fixes";
 
 /**
@@ -943,10 +943,11 @@ async function unitHasOpen(unitId: string, exceptId?: string): Promise<boolean> 
   return (await listWindows(unitId)).some((w) => legacyIssueOpen(w));
 }
 
-/** Take a unit off ⚠ blocked once nothing in it is still open. */
+/** Take a unit off ⚠ blocked once nothing in it is still open — unless it
+ * is on hold by hand (see Unit.install_hold). */
 async function unblockIfClear(unitId: string): Promise<void> {
   const unit = await db.units.get(unitId);
-  if (unit && !unit.deleted && unit.install_blocked && !(await unitHasOpen(unitId))) {
+  if (unit && !unit.deleted && liftsWhenClear(unit) && !(await unitHasOpen(unitId))) {
     await updateUnit(unitId, { install_blocked: false });
   }
 }

@@ -899,8 +899,8 @@ export default function WindowEntryPage() {
    * three taps away, and the fix usually happens right here. */
   async function handleUnblock() {
     if (!unit) return;
-    setUnit((u) => (u ? { ...u, install_blocked: false } : u));
-    await updateUnit(unit.id, { install_blocked: false });
+    setUnit((u) => (u ? { ...u, install_blocked: false, install_hold: false } : u));
+    await updateUnit(unit.id, { install_blocked: false, install_hold: false });
   }
 
   /** Billable removal count (see MoneyCard). Clamped at 0. */

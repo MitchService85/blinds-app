@@ -438,7 +438,13 @@ export default function FloorPage() {
       return;
     }
 
-    let patch: { install?: InstallStatus; install_blocked?: boolean; locked?: boolean; status?: Unit["status"] };
+    let patch: {
+      install?: InstallStatus;
+      install_blocked?: boolean;
+      install_hold?: boolean;
+      locked?: boolean;
+      status?: Unit["status"];
+    };
     switch (action) {
       case "not_started":
         // Undoing a tap, mostly. Blocked and Locked out have toggles of their
@@ -463,6 +469,7 @@ export default function FloorPage() {
         patch = {
           install: "done",
           install_blocked: false,
+          install_hold: false,
           locked: false,
           ...(unit.status === "active" ? { status: "done" as const } : {}),
         };
@@ -470,7 +477,7 @@ export default function FloorPage() {
       case "unblock":
         // The note stays: it is the unit's note as well as the reason, and
         // "come back after painters" is still worth reading afterwards.
-        patch = { install_blocked: false };
+        patch = { install_blocked: false, install_hold: false };
         break;
       case "locked":
         // Toggle: tapping it again on a locked unit means we got in.
@@ -515,7 +522,9 @@ export default function FloorPage() {
     setBlockUnitId(null);
     // The reason IS the unit note: one place to read it, on the floor, the
     // sheet and the unit screen alike.
-    await updateUnit(id, { install_blocked: true, note: blockReason.trim() });
+    // A hold, not just a block: it was put on by hand, so marking the unit's
+    // deficiencies fixed must not quietly lift it (the painters are still in).
+    await updateUnit(id, { install_blocked: true, install_hold: true, note: blockReason.trim() });
     await refresh();
     triggerSyncIfAvailable();
   }
@@ -939,6 +948,9 @@ export default function FloorPage() {
             placeholder="e.g. painters still in BR"
             className="min-h-12 w-full rounded-lg border border-neutral-300 bg-white px-3 text-base dark:border-neutral-700 dark:bg-neutral-900"
           />
+          <div className="mt-1.5 text-xs text-amber-900/80 dark:text-amber-200/80">
+            Stays blocked until you tap Unblock or mark it Installed — fixing a deficiency won&apos;t lift it.
+          </div>
           <div className="mt-3 flex gap-2">
             <button
               type="button"

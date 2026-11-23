@@ -387,6 +387,7 @@ export function normalizeForPush(table: OutboxTableName, row: SyncedRow): Synced
     r.note = r.note ?? "";
     r.install = r.install ?? null;
     r.install_blocked = r.install_blocked ?? false;
+    r.install_hold = r.install_hold ?? false;
     r.locked = r.locked ?? false;
     r.removed = r.removed ?? 0;
   } else if (table === "windows") {

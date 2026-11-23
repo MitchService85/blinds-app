@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { deficiencyOpen, hasLegacyIssue, isCrewIssue, legacyIssueId, legacyIssueOpen } from "./issues";
+import { deficiencyOpen, hasLegacyIssue, isCrewIssue, legacyIssueId, legacyIssueOpen, liftsWhenClear } from "./issues";
 
 describe("problem state", () => {
   it("a deficiency is open until fixed or removed", () => {
@@ -31,5 +31,19 @@ describe("legacyIssueId", () => {
     // Same issue, same id; different note, different id.
     expect(await legacyIssueId(w)).toBe(id);
     expect(await legacyIssueId({ ...w, issue_note: "Stain" })).not.toBe(id);
+  });
+});
+
+describe("liftsWhenClear", () => {
+  it("lifts an ordinary block, and one from before holds existed", () => {
+    expect(liftsWhenClear({ install_blocked: true })).toBe(true);
+    expect(liftsWhenClear({ install_blocked: true, install_hold: false })).toBe(true);
+    expect(liftsWhenClear({ install_blocked: true, install_hold: null })).toBe(true);
+  });
+  it("leaves a hand-set hold alone", () => {
+    expect(liftsWhenClear({ install_blocked: true, install_hold: true })).toBe(false);
+  });
+  it("has nothing to lift on an unblocked unit", () => {
+    expect(liftsWhenClear({ install_blocked: false, install_hold: false })).toBe(false);
   });
 });

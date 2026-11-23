@@ -182,6 +182,14 @@ export interface Unit extends TenantRow {
    */
   install_blocked: boolean;
   /**
+   * The block was put on by hand, with a reason of its own ("painters still
+   * in BR"). Fixing the unit's last deficiency lifts an ordinary block; it
+   * leaves a hold alone, because the reason has nothing to do with the
+   * blinds. Only Unblock or Installed clears it. Absent on rows blocked
+   * before 2026-11-23, which keep lifting on their own as they always did.
+   */
+  install_hold?: boolean | null;
+  /**
    * Old blinds taken down in this unit/zone — a billable count (see
    * ProjectPricing.removal_per_blind_cents). Recorded per unit because that's
    * how it comes off the site walk (Four Seasons: 36/13/36/13 per side);

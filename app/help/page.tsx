@@ -177,7 +177,7 @@ export default function HelpPage() {
           </ul>
           <p>Under it, what&apos;s stopping it:</p>
           <ul className="flex list-disc flex-col gap-1 pl-5">
-            <li><b className="whitespace-nowrap">⚠ Blocked</b> — something stops the install. It asks why right there on the floor (&ldquo;painters still in BR&rdquo;). Tap <b>Unblock</b> when it clears.</li>
+            <li><b className="whitespace-nowrap">⚠ Blocked</b> — something stops the install. It asks why right there on the floor (&ldquo;painters still in BR&rdquo;). It stays blocked until you tap <b>Unblock</b> or mark the unit Installed — fixing a deficiency in the unit doesn&apos;t lift it.</li>
             <li><b className="whitespace-nowrap">🔒 Locked out</b> — couldn&apos;t get in. A PM with a share link sees it and arranges access.</li>
           </ul>
           <p>Tiles: <b>green</b> installed, <b>green outline</b> staged, <b>plain</b> not started, <b>strong yellow</b> blocked, <b>purple</b> locked out. A yellow tile says why: <b className="whitespace-nowrap">⚠ 2 to fix</b> (deficiencies for you), <b className="whitespace-nowrap">⚠ PM</b> (the PM&apos;s report), <b className="whitespace-nowrap">⚠ on hold</b> (blocked by hand). A plain tile reading <b className="whitespace-nowrap">⚠ 1 to check</b> isn&apos;t up yet but has a deficiency recorded — often the note for a blind still to go up.</p>

@@ -65,3 +65,12 @@ export function inWalkOrder<T extends Pick<Deficiency, "window_id" | "raised_at"
   const place = (d: T) => (d.window_id ? (sortOrderOf(d.window_id) ?? Number.MAX_SAFE_INTEGER) : -1);
   return [...defs].sort((a, b) => place(a) - place(b) || a.raised_at.localeCompare(b.raised_at));
 }
+
+/**
+ * Whether fixing a unit's last open deficiency should lift its block: yes for
+ * a block that only ever meant "something here needs fixing", no for a hold
+ * someone put on by hand for a reason of its own (Unit.install_hold).
+ */
+export function liftsWhenClear(unit: { install_blocked: boolean; install_hold?: boolean | null }): boolean {
+  return unit.install_blocked && !unit.install_hold;
+}

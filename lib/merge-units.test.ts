@@ -67,3 +67,11 @@ describe("planUnitMerge", () => {
     ).toBe(true);
   });
 });
+
+describe("planUnitMerge and holds", () => {
+  it("keeps a hand-set hold from either copy", () => {
+    const base = { id: "u1", updated_at: "", deleted: false, floor_id: "f", number: "401", status: "active" as const, note: "", install: null, install_blocked: true, sort_order: 0 };
+    expect(planUnitMerge({ ...base }, { ...base, id: "u2", install_hold: true }).install_hold).toBe(true);
+    expect(planUnitMerge({ ...base }, { ...base, id: "u2" }).install_hold).toBe(false);
+  });
+});
