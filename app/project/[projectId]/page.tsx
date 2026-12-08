@@ -15,6 +15,7 @@ import { TripLog } from "@/components/trip-log";
 import { PmAccessCard } from "@/components/pm-access-card";
 import { DeficiencyList } from "@/components/deficiency-list";
 import { FixBatchesCard } from "@/components/fix-batches-card";
+import { DeficiencyReportCard } from "@/components/deficiency-report-card";
 import { listDeficiencies, setDeficiencyStatus } from "@/lib/db";
 import { deficiencyOpen, isCrewIssue } from "@/lib/issues";
 import { windowTagLabel } from "@/lib/export/shared";
@@ -390,6 +391,7 @@ export default function ProjectPage() {
       )}
 
       <FixBatchesCard projectId={projectId} refreshKey={fixesVersion} />
+      <DeficiencyReportCard projectId={projectId} projectName={project.name} count={deficiencies.length} />
 
       {/* Contract, invoices, trips and PM access, folded under one heading.
           A crew member who only measures scrolled past all four to reach
