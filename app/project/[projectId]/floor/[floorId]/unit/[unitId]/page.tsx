@@ -63,6 +63,8 @@ interface DraftWindow {
   tag_base: string | null;
   widths: number[];
   height: number;
+  /** Right-side height when the drop is measured at both ends; null = one height. */
+  height_right: number | null;
   /** Identical-blind multiplier (Cleveland Clinic Q column). */
   quantity: number;
   control_override: ControlOverride;
@@ -89,6 +91,7 @@ function blankDraft(): DraftWindow {
     tag_base: null,
     widths: [0],
     height: 0,
+    height_right: null,
     quantity: 1,
     control_override: null,
     mount_override: null,
@@ -194,7 +197,7 @@ export default function WindowEntryPage() {
    * zone runs stay tap-free.
    */
   const [entryOpen, setEntryOpen] = useState<boolean | null>(null);
-  const [activeField, setActiveField] = useState<number | "height">(0);
+  const [activeField, setActiveField] = useState<number | "height" | "height_right">(0);
   const [precision, setPrecision] = usePrecision();
   const [error, setError] = useState<string | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
@@ -477,6 +480,7 @@ export default function WindowEntryPage() {
             ...existing,
             widths: latest.widths,
             height: latest.height,
+            height_right: latest.height_right,
             quantity: latest.quantity,
             control_override: latest.control_override,
             mount_override: latest.mount_override,
@@ -500,6 +504,7 @@ export default function WindowEntryPage() {
         tag_index: 0,
         widths: latest.widths,
         height: latest.height,
+        height_right: latest.height_right,
         quantity: latest.quantity,
         control_override: latest.control_override,
         mount_override: latest.mount_override,
@@ -547,6 +552,7 @@ export default function WindowEntryPage() {
       tag_index: 0,
       widths: draft.widths,
       height,
+      height_right: draft.height_right,
       quantity: draft.quantity,
       control_override: draft.control_override,
       mount_override: draft.mount_override,
@@ -633,7 +639,7 @@ export default function WindowEntryPage() {
       widths,
       panel_controls: remaining.every((c) => c == null) ? [] : remaining,
     });
-    setActiveField((f) => (f === "height" ? f : Math.min(f, widths.length - 1)));
+    setActiveField((f) => (typeof f === "string" ? f : Math.min(f, widths.length - 1)));
     // Remount the keypad: its buffer still holds the REMOVED panel's digits
     // (the index it was keyed on now names a different panel), and the next
     // digit tap would append to that dead number — 36" became 361".
@@ -673,6 +679,7 @@ export default function WindowEntryPage() {
       tag_base: w.tag_base,
       widths: [...w.widths],
       height: w.height,
+      height_right: w.height_right ?? null,
       quantity: w.quantity ?? 1,
       control_override: w.control_override,
       // Legacy "inside_tight" decoding lives in lib/export/shared.ts so the
@@ -762,6 +769,7 @@ export default function WindowEntryPage() {
       tag_base: draft.tag_base,
       widths: [0],
       height: draft.height,
+      height_right: draft.height_right,
       quantity: 1,
       control_override: null,
       mount_override: null,
@@ -950,7 +958,10 @@ export default function WindowEntryPage() {
     if (w.tag_base === "") return `#${windows.findIndex((x) => x.id === w.id) + 1}`;
     return windowLabels.get(w.id) ?? w.tag_base;
   }
-  const activeIsHeight = activeField === "height";
+  const activeIsHeight = typeof activeField === "string";
+  /** Drapes get a right-side height too: a long drop is taped at both ends. */
+  const showRightHeight =
+    floor?.defaults.portal?.product === "drapery" || draft.height_right != null;
 
   // Problems tied to a blind show under that blind; the rest (a PM's note on
   // the unit as a whole, or a blind since deleted) show in one list up top.
@@ -1375,7 +1386,7 @@ export default function WindowEntryPage() {
             setHeightCarried(false);
           }}
           className={`min-h-11 flex-1 text-sm font-medium ${
-            activeIsHeight ? "bg-blue-600 text-white" : "bg-white dark:bg-neutral-900"
+            activeField === "height" ? "bg-blue-600 text-white" : "bg-white dark:bg-neutral-900"
           }`}
         >
           Height
@@ -1388,6 +1399,25 @@ export default function WindowEntryPage() {
             </span>
           )}
         </button>
+        {showRightHeight && (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveField("height_right");
+              setHeightCarried(false);
+            }}
+            className={`min-h-11 flex-1 text-sm font-medium ${
+              activeField === "height_right" ? "bg-blue-600 text-white" : "bg-white dark:bg-neutral-900"
+            }`}
+          >
+            R height
+            {draft.height_right != null && (
+              <span className="ml-1.5 font-mono font-semibold">
+                {formatFraction(floorToEighth(draft.height_right))}
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Stays in Height mode, dimmed: hiding it moved the keypad by almost
@@ -1453,9 +1483,21 @@ export default function WindowEntryPage() {
         // window is loaded, and which field/panel within it — so the keypad
         // always seeds its digit buffer fresh instead of reconciling stale
         // typing state against a different value (see Keypad's docstring).
-        key={`${draftSeq}-${activeIsHeight ? "height" : `width-${activeField}`}`}
-        valueSixteenths={activeIsHeight ? draft.height : (draft.widths[activeField as number] ?? 0)}
-        onChange={(v) => (activeIsHeight ? patchDraft({ height: v }) : setPanelWidth(activeField as number, v))}
+        key={`${draftSeq}-${activeIsHeight ? activeField : `width-${activeField}`}`}
+        valueSixteenths={
+          activeField === "height"
+            ? draft.height
+            : activeField === "height_right"
+              ? (draft.height_right ?? 0)
+              : (draft.widths[activeField] ?? 0)
+        }
+        onChange={(v) =>
+          activeField === "height"
+            ? patchDraft({ height: v })
+            : activeField === "height_right"
+              ? patchDraft({ height_right: v || null })
+              : setPanelWidth(activeField, v)
+        }
         precision={precision}
         onPrecisionChange={setPrecision}
       />
@@ -1873,6 +1915,7 @@ export default function WindowEntryPage() {
               <div className="text-neutral-500">
                 {w.widths.map((width) => formatFraction(floorToEighth(width))).join(" + ")} ×{" "}
                 {formatFraction(floorToEighth(w.height))}
+                {w.height_right != null && ` / ${formatFraction(floorToEighth(w.height_right))}`}
                 {(w.quantity ?? 1) > 1 && (
                   <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                     ×{w.quantity}

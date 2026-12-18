@@ -324,6 +324,7 @@ export async function duplicateFloor(sourceFloorId: string, newLabel: string): P
         tag_index: w.tag_index,
         widths: [...w.widths],
         height: w.height,
+        height_right: w.height_right ?? null,
         quantity: w.quantity ?? 1,
         control_override: w.control_override,
         mount_override: w.mount_override,
@@ -340,6 +341,7 @@ export async function duplicateFloor(sourceFloorId: string, newLabel: string): P
         deduct: w.deduct,
         longer_chain: w.longer_chain,
         note: w.note,
+        portal_override: w.portal_override ?? null,
         sort_order: w.sort_order,
       });
     }

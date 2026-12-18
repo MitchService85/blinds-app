@@ -42,7 +42,9 @@ export const DEFAULT_PORTAL: PortalSpec = {
   brackets: "CEILING MOUNT BRACKET (508-0102) - White",
   carrier: "RIPPLEFOLD 80% FULLNESS (SNAP CARRIERS) - White",
   master_carrier: "BUTT MASTER CARRIER - White",
-  control_rod: "NO",
+  // Elite recommends a rod on manual drapes: pulling a 12' panel by the
+  // fabric wears it. 4ft reaches the master from the floor on a lobby drop.
+  control_rod: "4FT. - White",
   drapery_motor: "SOMFY GLYDEA ULTRA 35 120V AC - RTS",
 };
 
@@ -133,7 +135,12 @@ export function buildPortalItems(
       const measure = windowMeasure(defaults, w.mount_override, w.tight_override, w.measure_override);
       const mount = windowMount(defaults, w.mount_override);
       const fabric = o.fabric ?? spec.fabrics[w.tag_base] ?? "";
-      const tag = `${u.number}-${windowTagLabel(w)}`.toUpperCase();
+      // A room named after its unit (a "Lobby" unit with Lobby drapes) is tagged
+      // once: LOBBY1, not LOBBY-LOBBY1.
+      const label = windowTagLabel(w);
+      const tag = (
+        w.tag_base.toLowerCase() === u.number.toLowerCase() ? label : `${u.number}-${label}`
+      ).toUpperCase();
       const room = `${u.id}|${w.tag_base}`;
 
       w.widths.forEach((width, panel) => {
@@ -149,6 +156,11 @@ export function buildPortalItems(
         }
         add("Width", size(width));
         add("Height", size(w.height));
+        if (w.height_right != null && size(w.height_right) !== size(w.height)) {
+          warnings.push(
+            `Left height ${size(w.height)}, right ${size(w.height_right)}: the portal takes one, pick which`
+          );
+        }
 
         const tight = measure === "tight" || (measure == null && mount === "inside");
         const finished = measure === "finished" || (measure == null && mount === "outside");

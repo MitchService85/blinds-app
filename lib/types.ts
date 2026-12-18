@@ -291,8 +291,13 @@ export interface WindowRecord extends TenantRow {
    * same tag.
    */
   widths: number[];
-  /** Height in integer sixteenths of an inch */
+  /** Height in integer sixteenths of an inch (the left side, when both are taken) */
   height: number;
+  /**
+   * Right-side height in sixteenths, for a drop measured at both ends
+   * (Arbour lobby drapes, 2026-12). null/absent = one height only.
+   */
+  height_right?: number | null;
   /**
    * How many identical blinds this row represents (Cleveland Clinic style:
    * "43 1/8 x 83 x13"). Exports to the template's Q column; 1 = Q left empty.
