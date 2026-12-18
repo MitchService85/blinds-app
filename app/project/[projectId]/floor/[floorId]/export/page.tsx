@@ -6,6 +6,7 @@ import { adoptLegacyIssues, getFloor, getProject, listDeficiencies, listFloors, 
 import { deficiencyOpen } from "@/lib/issues";
 import type { Deficiency, Floor, Project, Unit, WindowRecord } from "@/lib/types";
 import { BackButton } from "@/components/back-button";
+import Link from "next/link";
 import { ExportButton } from "@/components/export-button";
 import { Icon } from "@/components/icon";
 import { deliverFile } from "@/lib/export/deliver";
@@ -190,6 +191,20 @@ export default function ExportPage() {
             windowsByUnit={current.windowsByUnit}
           />
         </div>
+      </section>
+
+      <section className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+        <h2 className="font-semibold">Elite portal sheet</h2>
+        <p className="mt-1 mb-3 text-sm text-neutral-500">
+          Every blind as the e-PIC One order form asks for it: fabric, cassette, motor, remote,
+          field by field in the portal&apos;s order. Rollers and drapery.
+        </p>
+        <Link
+          href={`/project/${projectId}/floor/${floorId}/portal`}
+          className="flex min-h-14 w-full items-center justify-center rounded-xl bg-blue-600 text-base font-semibold text-white active:bg-blue-700"
+        >
+          Open portal sheet
+        </Link>
       </section>
 
       <section className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">

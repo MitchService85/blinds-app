@@ -121,6 +121,8 @@ export interface FloorDefaults {
   chain_type?: string;
   /** Extra note applied to every window on this floor, e.g. "DRILL HOLES IN FASCIA" */
   extra_note: string;
+  /** Elite portal choices. Absent = never set up; the Portal sheet fills in defaults. */
+  portal?: Partial<PortalSpec>;
   /** D value shown in export header, e.g. "1/2" */
   d_value: string;
   /** Fabric color codes for the header block */
@@ -147,6 +149,51 @@ export interface FloorDefaults {
      */
     stu: string;
   };
+}
+
+/**
+ * What Elite's e-PIC One portal needs beyond the measurements, set once per
+ * floor (Ken O'Con, 2026-12: every one of these came off a phone call because
+ * the app had nowhere to keep them). Strings are the portal's own dropdown
+ * text, from lib/portal-options.ts. See
+ * docs/superpowers/specs/2026-12-18-epic-portal-field-map.md.
+ */
+export interface PortalSpec {
+  product: "roller" | "drapery";
+  /** Portal fabric name per room tag (tag_base), e.g. { Den: "ProWeave S BO Alabaster" }. */
+  fabrics: Record<string, string>;
+  // Roller shades (cassette)
+  cassette: string;
+  cassette_colour: string;
+  bottom_rail: string;
+  /** Control type for blinds that are not motorized, e.g. CHAINGUARD. */
+  manual_control: string;
+  chain_type: string;
+  motor: string;
+  /** One remote per room, sized to how many motorized blinds it covers. */
+  remotes: boolean;
+  /** Chargers for the job; they ride on the first motorized blinds. */
+  chargers: number;
+  // Drapery
+  lining: string;
+  header_style: string;
+  fullness: string;
+  stacking: string;
+  returns: string;
+  track: string;
+  brackets: string;
+  carrier: string;
+  master_carrier: string;
+  control_rod: string;
+  drapery_motor: string;
+}
+
+/** The few portal choices that vary by window (K2 took a smaller motor). */
+export interface PortalOverride {
+  product?: PortalSpec["product"];
+  fabric?: string;
+  motor?: string;
+  stacking?: string;
 }
 
 export interface Floor extends TenantRow {
@@ -320,6 +367,8 @@ export interface WindowRecord extends TenantRow {
   issue_fixed_at?: string | null;
   /** What was done, e.g. "Shimmed, New blind installed". */
   issue_fix_note?: string;
+  /** This window's own Elite portal choices; set from the Portal sheet. */
+  portal_override?: PortalOverride | null;
   note: string;
   sort_order: number;
 }

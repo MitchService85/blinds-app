@@ -406,6 +406,7 @@ export function normalizeForPush(table: OutboxTableName, row: SyncedRow): Synced
     r.issue_recut = r.issue_recut ?? false;
     r.issue_fixed_at = r.issue_fixed_at ?? null;
     r.issue_fix_note = r.issue_fix_note ?? "";
+    r.portal_override = r.portal_override ?? null;
   } else if (table === "exports") {
     r.blind_count = r.blind_count ?? 0;
     r.filename = r.filename ?? "";
