@@ -39,7 +39,16 @@ import { computeTagLabels } from "@/lib/tags";
 import { findWallRuns, type WallRun } from "@/lib/wall-runs";
 import { deficiencyOpen, hasLegacyIssue, legacyIssueOpen } from "@/lib/issues";
 import { floorToEighth, formatFraction, totalWidth } from "@/lib/fractions";
-import type { ControlOverride, Deduct, Floor, MeasureOverride, MountType, Project, Unit, WindowRecord, UnitPhoto } from "@/lib/types";
+import type { ControlOverride, Deduct, Floor, MeasureOverride, MountType, PortalOverride, Project, Unit, WindowRecord, UnitPhoto } from "@/lib/types";
+import { DEFAULT_PORTAL } from "@/lib/portal";
+
+/** Which way a drape stacks, as the portal's Stacking field spells it. */
+const STACK_OPTIONS: [string, string][] = [
+  ["LEFT STACK", "Left"],
+  ["CENTRE SPLIT", "Centre"],
+  ["RIGHT STACK", "Right"],
+  ["OFF-CENTRE SPLIT", "Off-centre"],
+];
 import { Keypad, usePrecision } from "@/components/keypad";
 import {
   measureOverrideOf as sharedMeasureOverrideOf,
@@ -83,6 +92,8 @@ interface DraftWindow {
   deduct: Deduct;
   longer_chain: boolean;
   note: string;
+  /** Portal choices for this window (drapes: which way it stacks). */
+  portal_override: PortalOverride | null;
 }
 
 function blankDraft(): DraftWindow {
@@ -103,6 +114,7 @@ function blankDraft(): DraftWindow {
     deduct: null,
     longer_chain: false,
     note: "",
+    portal_override: null,
   };
 }
 
@@ -492,6 +504,7 @@ export default function WindowEntryPage() {
             deduct: latest.deduct,
             longer_chain: latest.longer_chain,
             note: latest.note,
+            portal_override: latest.portal_override,
           });
           await refreshWindows();
         }
@@ -516,6 +529,7 @@ export default function WindowEntryPage() {
         deduct: latest.deduct,
         longer_chain: latest.longer_chain,
         note: latest.note,
+        portal_override: latest.portal_override,
         sort_order: windowsRef.current.length,
       });
       draftRef.current = { ...draftRef.current, id: created.id };
@@ -566,6 +580,7 @@ export default function WindowEntryPage() {
       deduct: draft.deduct,
       longer_chain: draft.longer_chain,
       note: draft.note,
+      portal_override: draft.portal_override,
       sort_order: windows.length,
     });
     setDraft((d) => ({ ...d, id: created.id, tag_base: tag, height }));
@@ -695,6 +710,7 @@ export default function WindowEntryPage() {
       deduct: w.deduct,
       longer_chain: w.longer_chain,
       note: w.note,
+      portal_override: w.portal_override ?? null,
     });
     setNoteOpen(Boolean(w.note));
     setMoreOpen(
@@ -781,6 +797,7 @@ export default function WindowEntryPage() {
       deduct: null,
       longer_chain: false,
       note: "",
+      portal_override: null,
     });
     setActiveField(0);
     setNoteOpen(false);
@@ -959,9 +976,10 @@ export default function WindowEntryPage() {
     return windowLabels.get(w.id) ?? w.tag_base;
   }
   const activeIsHeight = typeof activeField === "string";
+  const isDrape = (draft.portal_override?.product ?? floor?.defaults.portal?.product) === "drapery";
   /** Drapes get a right-side height too: a long drop is taped at both ends. */
-  const showRightHeight =
-    floor?.defaults.portal?.product === "drapery" || draft.height_right != null;
+  const showRightHeight = isDrape || draft.height_right != null;
+  const stack = draft.portal_override?.stacking ?? floor?.defaults.portal?.stacking ?? DEFAULT_PORTAL.stacking;
 
   // Problems tied to a blind show under that blind; the rest (a PM's note on
   // the unit as a whole, or a blind since deleted) show in one list up top.
@@ -1503,6 +1521,25 @@ export default function WindowEntryPage() {
       />
 
       <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
+        {isDrape && (
+          <div>
+            <div className="mb-1 text-xs text-neutral-500">Stack</div>
+            <div className="flex overflow-hidden rounded-lg border border-neutral-300 dark:border-neutral-700">
+              {STACK_OPTIONS.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => patchDraft({ portal_override: { ...draft.portal_override, stacking: value } })}
+                  className={`min-h-11 flex-1 text-sm font-medium ${
+                    stack === value ? "bg-blue-600 text-white" : "bg-white dark:bg-neutral-900"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div>
           <div className="mb-1 text-xs text-neutral-500">Deduct</div>
           <div className="flex overflow-hidden rounded-lg border border-neutral-300 dark:border-neutral-700">

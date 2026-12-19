@@ -51,6 +51,7 @@ type BadgeWindow = Pick<
   | "chain_length"
   | "longer_chain"
   | "note"
+  | "portal_override"
 >;
 
 type BadgeDefaults = Pick<FloorDefaults, "drive" | "motorized" | "tight" | "measure" | "mount">;
@@ -70,6 +71,12 @@ const SIDE_WORD = { L: "Left", R: "Right" } as const;
  */
 export function windowBadges(w: BadgeWindow, defaults?: BadgeDefaults): WindowBadge[] {
   const badges: WindowBadge[] = [];
+
+  const stacking = w.portal_override?.stacking;
+  if (stacking) {
+    const label = { "LEFT STACK": "Stack L", "RIGHT STACK": "Stack R", "CENTRE SPLIT": "Split" }[stacking] ?? "Off-ctr";
+    badges.push({ key: "stack", label, title: `Stacks: ${stacking.toLowerCase()}`, tone: "control" });
+  }
 
   if (w.deduct) {
     badges.push({
