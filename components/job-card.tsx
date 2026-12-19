@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/icon";
 import type { Project } from "@/lib/types";
 import { formatCents } from "@/lib/pricing";
+import { countLabel } from "@/lib/export/shared";
 
 export interface FloorProgress {
   id: string;
@@ -10,6 +11,8 @@ export interface FloorProgress {
   total: number;
   /** Total blinds on the floor (each bay panel is one blind) */
   blinds: number;
+  /** A drapery floor: its count reads "drapes". */
+  drapery?: boolean;
   /** null when the floor has zero install activity (nothing staged, done,
    * or blocked yet) — the second chip line is hidden in that case. */
   install: { staged: number; done: number; blocked: number } | null;
@@ -39,10 +42,12 @@ interface JobCardProps {
 function summarise(floors: FloorProgress[]): string {
   const units = floors.reduce((n, f) => n + f.total, 0);
   const done = floors.reduce((n, f) => n + f.done, 0);
-  const blinds = floors.reduce((n, f) => n + f.blinds, 0);
+  const blinds = floors.reduce((n, f) => n + (f.drapery ? 0 : f.blinds), 0);
+  const drapes = floors.reduce((n, f) => n + (f.drapery ? f.blinds : 0), 0);
   const parts = [`${floors.length} floor${floors.length === 1 ? "" : "s"}`];
   if (units > 0) parts.push(done === units ? "all measured ✓" : `${done}/${units}`);
-  if (blinds > 0) parts.push(`${blinds} blind${blinds === 1 ? "" : "s"}`);
+  if (blinds > 0) parts.push(countLabel(blinds, false));
+  if (drapes > 0) parts.push(countLabel(drapes, true));
   return parts.join(" · ");
 }
 
@@ -121,7 +126,7 @@ export function JobCard({
               >
                 {f.label} {f.total > 0 && f.done === f.total ? "✓" : `${f.done}/${f.total}`}
                 <span className="ml-1 text-neutral-500">
-                  · {f.blinds} blind{f.blinds === 1 ? "" : "s"}
+                  · {countLabel(f.blinds, Boolean(f.drapery))}
                 </span>
               </Link>
               {f.install && (

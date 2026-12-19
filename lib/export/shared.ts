@@ -313,6 +313,14 @@ export function windowTagLabel(w: Pick<ExportWindow, "tag_base" | "tag_index">):
 }
 
 
+/** A drapery floor counts drapes, not blinds. */
+export const isDrapery = (d?: Pick<FloorDefaults, "portal">) => d?.portal?.product === "drapery";
+
+/** "3 drapes" / "1 blind". */
+export function countLabel(n: number, drapery: boolean): string {
+  return `${n} ${drapery ? "drape" : "blind"}${n === 1 ? "" : "s"}`;
+}
+
 /** Width/height as the workbook writes them: rounded down to an eighth. */
 export function exportedSize(sixteenths: number): number {
   return toDecimal(floorToEighth(sixteenths));

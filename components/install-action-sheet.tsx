@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Deficiency, Unit, WindowRecord } from "@/lib/types";
 import { Icon } from "@/components/icon";
 import { blockedOf, installOf, lockedOf } from "./status";
-import { windowBlindCount, windowTagLabel } from "@/lib/export/shared";
+import { countLabel, windowBlindCount, windowTagLabel } from "@/lib/export/shared";
 import { deficiencySummary, fixedSummary } from "./window-issue";
 import { deficiencyOpen, inWalkOrder, isCrewIssue } from "@/lib/issues";
 import { PmChip } from "./deficiency-list";
@@ -21,6 +21,8 @@ interface InstallActionSheetProps {
   unit: Unit | null;
   /** The unit's windows — labels the deficiencies on its blinds. */
   windows?: WindowRecord[];
+  /** A drapery floor: count drapes, not blinds. */
+  drapery?: boolean;
   /** Deficiencies recorded in this unit (open and fixed, any blind or none). */
   issues?: Deficiency[];
   /** The unit screen; deficiency rows add `#w-<window id>` to land on the blind. */
@@ -74,6 +76,7 @@ const TONE: Record<ReturnType<typeof statusLine>["tone"], string> = {
 export function InstallActionSheet({
   unit,
   windows,
+  drapery = false,
   issues: unitIssues,
   unitHref,
   onAction,
@@ -149,7 +152,7 @@ export function InstallActionSheet({
           </span>
           {blinds > 0 && (
             <span className="text-xs text-neutral-500 dark:text-neutral-400">
-              {blinds} blind{blinds === 1 ? "" : "s"}
+              {countLabel(blinds, drapery)}
               {openings !== blinds && ` · ${openings} opening${openings === 1 ? "" : "s"}`}
             </span>
           )}

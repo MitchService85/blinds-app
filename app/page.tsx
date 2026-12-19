@@ -6,7 +6,7 @@ import Link from "next/link";
 import { isDemoRow, seedDemoIfNeeded } from "@/lib/demo";
 import { db, listProjects } from "@/lib/db";
 import { useSyncStatus } from "@/lib/sync";
-import { windowBlindCount } from "@/lib/export/shared";
+import { isDrapery, windowBlindCount } from "@/lib/export/shared";
 import type { InvoiceRecord, Project } from "@/lib/types";
 import { formatCents } from "@/lib/pricing";
 import { compareFloorLabels } from "@/lib/floor-copy";
@@ -197,6 +197,7 @@ export default function Home() {
             return {
               id: floor.id,
               label: floor.label,
+              drapery: isDrapery(floor.defaults),
               done: relevant.filter((u) => u.status === "done").length,
               total: relevant.length,
               blinds,

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import Link from "next/link";
 import type { Unit, UnitStatus } from "@/lib/types";
+import { countLabel } from "@/lib/export/shared";
 import { deriveUnitState, UNIT_STATE_TILE_CLASSES } from "./status";
 
 interface UnitTileProps {
@@ -12,6 +13,8 @@ interface UnitTileProps {
   windowCount: number;
   /** Blinds ordered: panels x quantity. Cleveland's L12 is 1 opening, 13 blinds. */
   blindCount: number;
+  /** A drapery floor: count drapes, not blinds. */
+  drapery?: boolean;
   href: string;
   /** True when lib/checks.ts flagged anything on this unit. */
   hasWarning: boolean;
@@ -46,6 +49,7 @@ export function UnitTile({
   unit,
   windowCount,
   blindCount,
+  drapery = false,
   href,
   hasWarning,
   onShowWarnings,
@@ -134,7 +138,7 @@ export function UnitTile({
           {state === "na"
             ? "N/A"
             : blindCount > 0
-              ? `${blindCount} blind${blindCount === 1 ? "" : "s"}`
+              ? countLabel(blindCount, drapery)
               : "—"}
         </span>
       </Link>

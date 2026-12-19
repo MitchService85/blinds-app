@@ -30,7 +30,7 @@ import {
 } from "@/components/status";
 import { FloorDefaultsForm } from "@/components/floor-defaults-form";
 import { triggerSyncIfAvailable } from "@/components/trigger-sync";
-import { windowBlindCount, windowTagLabel } from "@/lib/export/shared";
+import { countLabel, isDrapery, windowBlindCount, windowTagLabel } from "@/lib/export/shared";
 import { floorSettingParts } from "@/lib/floor-summary";
 import { findDuplicateUnitNumbers, mergeUnits } from "@/lib/merge-units";
 import { BottomBar } from "@/components/bottom-bar";
@@ -398,7 +398,7 @@ export default function FloorPage() {
       unitCount === 0
         ? `Delete "${floor.label}"? It has nothing in it.`
         : `Delete "${floor.label}" and its ${unitCount} unit${unitCount === 1 ? "" : "s"}` +
-          `${blinds > 0 ? ` / ${blinds} blind${blinds === 1 ? "" : "s"}` : ""}? The measurements go with it.`;
+          `${blinds > 0 ? ` / ${countLabel(blinds, isDrapery(floor.defaults))}` : ""}? The measurements go with it.`;
     if (!window.confirm(what)) return;
     await deleteFloor(floor.id);
     triggerSyncIfAvailable();
@@ -650,7 +650,7 @@ export default function FloorPage() {
           className="flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 p-3 text-left text-xs dark:border-neutral-800"
         >
           <DefaultsSummary defaults={floor.defaults} />
-          <JobInfoChips orderNumber={floor.order_number ?? ""} blinds={blindCount} />
+          <JobInfoChips orderNumber={floor.order_number ?? ""} blinds={blindCount} drapery={isDrapery(floor.defaults)} />
           <span className="ml-auto shrink-0 text-blue-600">Edit</span>
         </button>
       )}
@@ -821,6 +821,7 @@ export default function FloorPage() {
                 unit={unit}
                 windowCount={windowsByUnit.get(unit.id)?.length ?? 0}
                 blindCount={(windowsByUnit.get(unit.id) ?? []).reduce((n, w) => n + windowBlindCount(w), 0)}
+                drapery={isDrapery(floor?.defaults)}
                 href={`/project/${projectId}/floor/${floorId}/unit/${unit.id}`}
                 hasWarning={warningsByUnit.has(unit.id)}
                 onShowWarnings={() =>
@@ -840,6 +841,7 @@ export default function FloorPage() {
                 key={unit.id}
                 unit={unit}
                 blindCount={(windowsByUnit.get(unit.id) ?? []).reduce((n, w) => n + windowBlindCount(w), 0)}
+                drapery={isDrapery(floor?.defaults)}
                 openCount={outstanding.get(unit.id)?.open ?? 0}
                 pmCount={outstanding.get(unit.id)?.pm ?? 0}
                 onTap={() => setInstallSheetUnitId(unit.id)}
@@ -1052,6 +1054,7 @@ export default function FloorPage() {
         <InstallActionSheet
           unit={units.find((u) => u.id === installSheetUnitId) ?? null}
           windows={windowsByUnit.get(installSheetUnitId) ?? []}
+          drapery={isDrapery(floor?.defaults)}
           issues={deficiencies.filter((d) => d.unit_id === installSheetUnitId)}
           unitHref={`/project/${projectId}/floor/${floorId}/unit/${installSheetUnitId}`}
           onAction={(action) => handleInstallAction(installSheetUnitId, action)}
@@ -1107,10 +1110,10 @@ function UnitNotePanel({
   );
 }
 
-function JobInfoChips({ orderNumber, blinds }: { orderNumber: string; blinds: number }) {
+function JobInfoChips({ orderNumber, blinds, drapery }: { orderNumber: string; blinds: number; drapery: boolean }) {
   const chips = [
     orderNumber ? `Order #${orderNumber}` : null,
-    `${blinds} blind${blinds === 1 ? "" : "s"}`,
+    countLabel(blinds, drapery),
   ].filter(Boolean) as string[];
   return (
     <>
