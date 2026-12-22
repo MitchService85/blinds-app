@@ -28,7 +28,7 @@ export function ServiceWorkerRegister() {
       <button
         type="button"
         onClick={reload}
-        className="min-h-9 shrink-0 rounded-md bg-white/20 px-3 font-medium active:bg-white/30"
+        className="min-h-11 shrink-0 rounded-md bg-white/20 px-3 font-medium active:bg-white/30"
       >
         Reload
       </button>

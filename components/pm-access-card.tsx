@@ -141,7 +141,7 @@ export function PmAccessCard({ projectId, projectName }: { projectId: string; pr
                 if (e.key === "Enter") void handleCreate();
               }}
               enterKeyHint="done"
-              placeholder="e.g. Anthony, Pentacon site PM"
+              placeholder="e.g. Anthony, site PM"
               autoFocus
               className="min-h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm dark:border-neutral-700 dark:bg-neutral-900"
             />

@@ -119,8 +119,17 @@ describe("plausibility warnings", () => {
     }
   });
 
-  it("ignores incomplete rows (still being entered)", () => {
-    expect(checkUnitWindows(unit, [win([0], 0)])).toEqual([]);
+  it("says a saved blind has no size, and Looks right can't hide it", () => {
+    const [w] = checkUnitWindows(unit, [{ ...win([0], 0), checks_ack: true }]);
+    expect(w).toMatchObject({ missing: true, message: "no width or height entered. Measure it or delete it" });
+    expect(checkUnitWindows(unit, [win([40 * 16], 0)])[0].message).toMatch(/^no height/);
+  });
+
+  it("asks for a drape's stack unless the drape or the floor has one", () => {
+    const d = { ...win([100 * 16], 100 * 16), portal_override: { product: "drapery" as const } };
+    expect(checkUnitWindows(unit, [d]).some((c) => /no stack/.test(c.message))).toBe(true);
+    const split = { ...d, portal_override: { ...d.portal_override, stacking: "CENTRE SPLIT" } };
+    expect(checkUnitWindows(unit, [split]).some((c) => /no stack/.test(c.message))).toBe(false);
   });
 });
 

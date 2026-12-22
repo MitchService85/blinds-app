@@ -8,6 +8,7 @@ import { BottomBar } from "@/components/bottom-bar";
 import { Icon } from "@/components/icon";
 import {
   BayDemo,
+  DrapeDemo,
   ExportDemo,
   GridDemo,
   InstallDemo,
@@ -34,7 +35,7 @@ interface StepContent {
  */
 const CONTENT: Record<TourStepId, StepContent> = {
   jobs: {
-    intro: "Each job — a building — is a card on your home screen. Its floors (or batches) are inside it.",
+    intro: "Each job is a card on your home screen. Its floors (or batches) are inside it.",
     Demo: JobsDemo,
   },
   grid: {
@@ -43,7 +44,7 @@ const CONTENT: Record<TourStepId, StepContent> = {
   },
   measure: {
     intro:
-      "Pick the room, then tap in the width and the height. Everything saves as you tap — there's no Save to forget.",
+      "Pick the room, then tap in the width and the height. Once a room is picked, everything saves as you tap.",
     Demo: MeasureDemo,
     more: "measuring",
   },
@@ -51,6 +52,11 @@ const CONTENT: Record<TourStepId, StepContent> = {
     intro: "Some window frames hold two or three blinds side by side. Those are still one window.",
     Demo: BayDemo,
     more: "bays",
+  },
+  drapes: {
+    intro: "Drapes have their own screen. The sizes are in already, so one thing is left: tap Stack, then Split.",
+    Demo: DrapeDemo,
+    more: "drapes",
   },
   warnings: {
     intro: "The app keeps an eye out for numbers that look off and room tags that don't add up.",
@@ -68,7 +74,7 @@ const CONTENT: Record<TourStepId, StepContent> = {
     more: "install",
   },
   offline: {
-    intro: "Basements, elevators, parking garages — the app works with no signal and never loses anything.",
+    intro: "Basements, elevators, parking garages: the app works with no signal and never loses anything.",
     Demo: OfflineDemo,
     more: "sync",
   },
@@ -122,9 +128,9 @@ export function Tour() {
         </header>
         <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
           <div className="mb-1 flex items-center gap-2 font-semibold">
-            <Icon name="check-circle" size={18} /> You&apos;ve done all {TOUR_STEPS.length} steps.
+            <Icon name="check-circle" size={18} /> That&apos;s all {TOUR_STEPS.length} steps.
           </div>
-          Anything else — floor settings, fabric codes, invoices — is in the guide, one tap from the home
+          Anything else (floor settings, the portal sheet, invoices) is in the guide, one tap from the home
           screen.
         </div>
         <div className="flex flex-col gap-2">
@@ -155,7 +161,7 @@ export function Tour() {
       </header>
 
       {/* Progress: every step is a dot you can jump to; finished ones tick. */}
-      <nav aria-label="Tour steps" className="flex gap-1.5">
+      <nav aria-label="Tour steps" className="-my-3 flex gap-1.5">
         {TOUR_STEPS.map((s, i) => (
           <button
             key={s.id}
@@ -163,14 +169,19 @@ export function Tour() {
             onClick={() => go(i)}
             aria-label={`Step ${i + 1}: ${s.title}${done.has(s.id) ? " (done)" : ""}`}
             aria-current={i === index ? "step" : undefined}
-            className={`h-2 flex-1 rounded-full ${
-              i === index
-                ? "bg-blue-600"
-                : done.has(s.id)
-                  ? "bg-emerald-500"
-                  : "bg-neutral-200 dark:bg-neutral-800"
-            }`}
-          />
+            className="flex h-11 flex-1 items-center"
+          >
+            {/* A finger-sized target around a thin bar. */}
+            <span
+              className={`h-2 w-full rounded-full ${
+                i === index
+                  ? "bg-blue-600"
+                  : done.has(s.id)
+                    ? "bg-emerald-500"
+                    : "bg-neutral-200 dark:bg-neutral-800"
+              }`}
+            />
+          </button>
         ))}
       </nav>
 
@@ -183,7 +194,7 @@ export function Tour() {
       </section>
 
       {more && (
-        <Link href={`/help#${more}`} className="self-start text-sm text-blue-600 underline-offset-2 hover:underline dark:text-blue-400">
+        <Link href={`/help#${more}`} className="flex min-h-11 items-center self-start text-sm text-blue-600 underline-offset-2 hover:underline dark:text-blue-400">
           More about this in the guide →
         </Link>
       )}

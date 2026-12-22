@@ -120,6 +120,13 @@ export function Keypad({ valueSixteenths, onChange, precision, onPrecisionChange
 
   const tapBackspace = () => {
     setPristine(false);
+    // The fraction reads last, so it goes first. It used to stay behind: 36 1/2
+    // backspaced twice and retyped as 48 saved 48 1/2.
+    if (frac !== 0) {
+      setFrac(0);
+      commit(whole, 0);
+      return;
+    }
     const next = whole.slice(0, -1);
     setWhole(next);
     commit(next, frac);
@@ -146,7 +153,7 @@ export function Keypad({ valueSixteenths, onChange, precision, onPrecisionChange
   const fractionOptions = FRACTION_OPTIONS[precision];
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 short:gap-1.5">
       <div className="flex items-end justify-between gap-3">
         <div>
           <div className="font-mono text-4xl font-semibold tabular-nums">
@@ -159,13 +166,13 @@ export function Keypad({ valueSixteenths, onChange, precision, onPrecisionChange
             </div>
           )}
         </div>
-        <div className="flex overflow-hidden rounded-lg border border-neutral-300 dark:border-neutral-700">
+        <div className="flex shrink-0 overflow-hidden rounded-lg border border-neutral-300 dark:border-neutral-700">
           {([8, 16, 32] as Precision[]).map((p) => (
             <button
               key={p}
               type="button"
               onClick={() => onPrecisionChange(p)}
-              className={`min-h-11 min-w-11 px-2.5 text-sm font-medium ${
+              className={`min-h-11 min-w-11 px-2 text-sm font-medium ${
                 precision === p
                   ? "bg-blue-600 text-white"
                   : "bg-white text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300"
@@ -179,13 +186,16 @@ export function Keypad({ valueSixteenths, onChange, precision, onPrecisionChange
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      {/* On a short screen the eighths sit beside the digits: underneath, they
+          were behind the Save bar, and 36 went in where 36 1/2 was read. */}
+      <div className={`flex flex-col gap-3 ${precision === 8 ? "short:grid short:grid-cols-[3fr_2fr] short:gap-2" : ""}`}>
+      <div className="grid grid-cols-3 gap-2 short:gap-1.5">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
           <button
             key={d}
             type="button"
             onClick={() => tapDigit(d)}
-            className="min-h-12 rounded-lg bg-neutral-100 text-xl font-medium active:bg-neutral-200 dark:bg-neutral-800 dark:active:bg-neutral-700"
+            className="min-h-12 short:min-h-11 rounded-lg bg-neutral-100 text-xl font-medium active:bg-neutral-200 dark:bg-neutral-800 dark:active:bg-neutral-700"
           >
             {d}
           </button>
@@ -193,7 +203,7 @@ export function Keypad({ valueSixteenths, onChange, precision, onPrecisionChange
         <button
           type="button"
           onClick={tapBackspace}
-          className="min-h-12 rounded-lg bg-neutral-200 text-lg font-medium active:bg-neutral-300 dark:bg-neutral-700 dark:active:bg-neutral-600"
+          className="min-h-12 short:min-h-11 rounded-lg bg-neutral-200 text-lg font-medium active:bg-neutral-300 dark:bg-neutral-700 dark:active:bg-neutral-600"
           aria-label="Backspace"
         >
           ⌫
@@ -201,14 +211,14 @@ export function Keypad({ valueSixteenths, onChange, precision, onPrecisionChange
         <button
           type="button"
           onClick={() => tapDigit("0")}
-          className="min-h-12 rounded-lg bg-neutral-100 text-xl font-medium active:bg-neutral-200 dark:bg-neutral-800 dark:active:bg-neutral-700"
+          className="min-h-12 short:min-h-11 rounded-lg bg-neutral-100 text-xl font-medium active:bg-neutral-200 dark:bg-neutral-800 dark:active:bg-neutral-700"
         >
           0
         </button>
         <button
           type="button"
           onClick={tapClear}
-          className="min-h-12 rounded-lg bg-neutral-200 text-sm font-medium active:bg-neutral-300 dark:bg-neutral-700 dark:active:bg-neutral-600"
+          className="min-h-12 short:min-h-11 rounded-lg bg-neutral-200 text-sm font-medium active:bg-neutral-300 dark:bg-neutral-700 dark:active:bg-neutral-600"
         >
           Clear
         </button>
@@ -217,13 +227,14 @@ export function Keypad({ valueSixteenths, onChange, precision, onPrecisionChange
       {/* Four across at every precision: a 32nd pad runs eight rows rather
           than shrinking the targets of a glove-width tap, and the Save bar is
           fixed to the screen so the extra rows never push it out of reach. */}
-      <div className="grid grid-cols-4 gap-2">
+      <div className={`grid grid-cols-4 gap-2 short:gap-1.5 ${precision === 8 ? "short:grid-cols-2" : ""}`}>
         {fractionOptions.map((sixteenths) => (
           <button
             key={sixteenths}
             type="button"
             onClick={() => tapFraction(sixteenths)}
-            className={`min-h-11 rounded-lg text-sm font-medium tabular-nums ${
+            aria-pressed={frac === sixteenths}
+            className={`min-h-11 rounded-lg text-base font-medium tabular-nums ${
               frac === sixteenths
                 ? "bg-blue-600 text-white"
                 : "bg-neutral-50 text-neutral-700 active:bg-neutral-100 dark:bg-neutral-800/60 dark:text-neutral-300 dark:active:bg-neutral-700"
@@ -232,6 +243,7 @@ export function Keypad({ valueSixteenths, onChange, precision, onPrecisionChange
             {fractionLabel(sixteenths)}
           </button>
         ))}
+      </div>
       </div>
     </div>
   );

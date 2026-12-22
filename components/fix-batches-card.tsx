@@ -10,7 +10,7 @@ import {
   listProjectFixItems,
   loadFixGather,
 } from "@/lib/db";
-import { billedInvoiceIds, blindCount, fixCounts, gatherFixItems, inBatchIds, type GatherFloor } from "@/lib/fixes";
+import { billedInvoiceIds, blindCount, fixCounts, gatherFixItems, inBatchIds, isDrapeItem, type GatherFloor } from "@/lib/fixes";
 import { triggerSyncIfAvailable } from "@/components/trigger-sync";
 import type { FixBatch, FixItem, Floor, InvoiceRecord } from "@/lib/types";
 import { useRemoteVersion } from "@/lib/sync-events";
@@ -143,7 +143,7 @@ export function FixBatchesCard({ projectId, refreshKey = 0 }: { projectId: strin
         {picking ? (
           <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
             <div className="text-sm text-neutral-600 dark:text-neutral-300">
-              Which floors are you fixing? Every open deficiency on their blinds goes in the batch.
+              Which floors are you fixing? Every open deficiency on them goes in the batch.
             </div>
             <div className="flex flex-col gap-1">
               {options.map(({ floor, toFix }) => (
@@ -189,7 +189,9 @@ export function FixBatchesCard({ projectId, refreshKey = 0 }: { projectId: strin
                   : chosenCount === 0
                     ? "Pick a floor"
                     : `Start — ${chosenCount} ${chosenCount === 1 ? "deficiency" : "deficiencies"} on ${chosenBlinds} ${
-                        chosenBlinds === 1 ? "blind" : "blinds"
+                        chosenSeeds.some(isDrapeItem)
+                          ? chosenBlinds === 1 ? "drape" : "blinds and drapes"
+                          : chosenBlinds === 1 ? "blind" : "blinds"
                       }`}
               </button>
               <button

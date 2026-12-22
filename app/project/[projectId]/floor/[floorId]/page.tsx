@@ -678,7 +678,7 @@ export default function FloorPage() {
         <div className="flex flex-col gap-4 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
           {/* "D=1/2", "Rev", "Tight" mean nothing to someone new. Explained
               where they are being changed, not on the always-visible row. */}
-          <Link href="/help#floor-settings" className="flex items-center gap-1.5 self-start text-sm text-blue-600 dark:text-blue-400">
+          <Link href="/help#floor-settings" className="flex items-center gap-1.5 min-h-11 self-start text-sm text-blue-600 dark:text-blue-400">
             <Icon name="help" size={16} /> What do these settings mean?
           </Link>
           {/* Trips used to be counted here per floor; they are logged per
@@ -761,7 +761,7 @@ export default function FloorPage() {
                 </>
               );
               return (
-                <li key={w.window_id}>
+                <li key={`${w.window_id}-${w.message}`}>
                   {unitId ? (
                     <Link
                       href={`/project/${projectId}/floor/${floorId}/unit/${unitId}#w-${w.window_id}`}
@@ -819,7 +819,7 @@ export default function FloorPage() {
               <button
                 type="button"
                 onClick={() => void handleMergeDuplicates(number, ids)}
-                className="min-h-11 shrink-0 rounded-lg bg-amber-700 px-3 text-xs font-semibold text-white active:bg-amber-800"
+                className="min-h-11 shrink-0 rounded-lg bg-amber-700 px-3 text-sm font-semibold text-white active:bg-amber-800"
               >
                 Merge
               </button>
@@ -908,7 +908,7 @@ export default function FloorPage() {
             autoFocus
             className="min-h-12 w-full rounded-lg border border-neutral-300 px-3 text-lg dark:border-neutral-700 dark:bg-neutral-900"
           />
-          {addError && <div className="mt-1 text-sm text-red-600">{addError}</div>}
+          {addError && <div role="alert" className="mt-1 text-sm text-red-700 dark:text-red-400">{addError}</div>}
           {!addError && addedUnit && (
             <div role="status" className="mt-1 text-sm text-emerald-700 dark:text-emerald-400">
               ✓ Added {addedUnit}. Add the next, or Done.

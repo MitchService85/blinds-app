@@ -5,10 +5,10 @@
 // recount on every tap and the tests can run the whole flow on plain rows.
 import { makeLineItem } from "./invoice/draft";
 import { splitNoteByPanel } from "./export/deficiencies";
-import { windowTagLabel } from "./export/shared";
 import { sortUnitsForDisplay } from "./unit-sort";
 import { deficiencyOpen } from "./issues";
-import type { Deficiency, FixItem, InvoiceLineItem, Unit, WindowRecord } from "./types";
+import { DRAPE_MARK, markedTag } from "./covering";
+import type { Deficiency, FixItem, FloorDefaults, InvoiceLineItem, Unit, WindowRecord } from "./types";
 
 /**
  * One-tap notes for what was done. Written from how 44 Charles Batch 4 is
@@ -23,6 +23,17 @@ export const QUICK_NOTES = [
   "Pull tabs added",
 ] as const;
 
+const DRAPE_QUICK_NOTES = ["New drape installed", "Re-hung", "Adjusted"] as const;
+
+export function quickNotes(drape: boolean): readonly string[] {
+  return drape ? DRAPE_QUICK_NOTES : QUICK_NOTES;
+}
+
+/** Batch entries are frozen text, so the label is what says it (markedTag). */
+export function isDrapeItem(item: Pick<FixItem, "blind_label">): boolean {
+  return item.blind_label.endsWith(DRAPE_MARK);
+}
+
 /**
  * One-tap reasons for "Can't fix", from why a blind is left for another
  * visit: the factory has to make it again, a part has to come, or nobody
@@ -33,9 +44,11 @@ export const CANT_REASONS = ["Needs remake", "Needs a part", "No access"] as con
 /**
  * What was most likely done, read off the problem, so ✓ Fixed on a blind
  * with no note fills one in: a wrong deduct was fixed by the factory's new
- * blind, a shim by shimming. "" when the problem says neither.
+ * blind, a shim by shimming. "" when the problem says neither, and always on a
+ * drape: those readings come from blinds.
  */
-export function suggestedFixNote(problem: string): string {
+export function suggestedFixNote(problem: string, drape = false): string {
+  if (drape) return "";
   const p = problem.toLowerCase();
   const parts: string[] = [];
   if (/shim/.test(p)) parts.push("Shimmed");
@@ -49,9 +62,9 @@ export function suggestedFixNote(problem: string): string {
  * say it was a guess — a crew member reading "New blind installed" on a blind
  * they shimmed would otherwise take it as something someone wrote.
  */
-export function isGuessedNote(item: Pick<FixItem, "fix_note" | "problem">): boolean {
+export function isGuessedNote(item: Pick<FixItem, "fix_note" | "problem" | "blind_label">): boolean {
   const note = item.fix_note.trim();
-  return note !== "" && note === suggestedFixNote(item.problem);
+  return note !== "" && note === suggestedFixNote(item.problem, isDrapeItem(item));
 }
 
 /**
@@ -62,11 +75,11 @@ export function isGuessedNote(item: Pick<FixItem, "fix_note" | "problem">): bool
  * stays.
  */
 export function noteForStatus(
-  item: Pick<FixItem, "fix_note" | "problem" | "status">,
+  item: Pick<FixItem, "fix_note" | "problem" | "status" | "blind_label">,
   status: FixItem["status"]
 ): string {
   const note = item.fix_note;
-  if (status === "fixed") return note.trim() ? note : suggestedFixNote(item.problem);
+  if (status === "fixed") return note.trim() ? note : suggestedFixNote(item.problem, isDrapeItem(item));
   if (status === "open" && item.status === "fixed" && isGuessedNote(item)) return "";
   if (status === "open" && item.status === "cant") {
     const parts = note.split(",").map((p) => p.trim()).filter(Boolean);
@@ -104,6 +117,7 @@ export function fixQtyFor(problem: string, panels: number): number {
 
 export interface GatherFloor {
   id: string;
+  defaults?: Pick<FloorDefaults, "portal">;
   units: Array<{ unit: Unit; windows: WindowRecord[]; deficiencies: Deficiency[] }>;
 }
 
@@ -142,7 +156,7 @@ export function gatherFixItems(
             window_id: w.id,
             deficiency_id: d.id,
             unit_number: unit.number,
-            blind_label: windowTagLabel(w),
+            blind_label: markedTag(w, floor.defaults),
             panels: w.widths.length,
             problem,
             fault,

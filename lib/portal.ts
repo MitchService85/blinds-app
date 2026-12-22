@@ -6,6 +6,7 @@ import { floorToEighth, formatFraction } from "./fractions";
 import {
   effectiveMotorized,
   panelControl,
+  panelDeduct,
   windowMeasure,
   windowMount,
   windowTagLabel,
@@ -21,6 +22,7 @@ import {
   ROLLER_LIMITS,
 } from "./portal-options";
 import type { FloorDefaults, PortalSpec, Unit, WindowRecord } from "./types";
+import { sortUnitsForDisplay } from "./unit-sort";
 
 /** What the last Elite order (Ken O'Con 319B) used, so a new floor starts there. */
 export const DEFAULT_PORTAL: PortalSpec = {
@@ -113,9 +115,7 @@ export function buildPortalItems(
   windows: WindowRecord[]
 ): PortalItem[] {
   const spec = portalSpec(floor);
-  const live = units
-    .filter((u) => !u.deleted && u.status !== "na")
-    .sort((a, b) => a.sort_order - b.sort_order);
+  const live = sortUnitsForDisplay(units.filter((u) => !u.deleted && u.status !== "na"));
   const byUnit = new Map<string, WindowRecord[]>();
   for (const w of windows) {
     if (w.deleted) continue;
@@ -164,8 +164,10 @@ export function buildPortalItems(
         else if (!(product === "roller" ? ROLLER_FABRICS : DRAPERY_FABRICS).includes(fabric)) {
           warnings.push(`"${fabric}" is not on the portal's ${product} fabric list`);
         }
-        add("Width", size(width));
-        add("Height", size(w.height));
+        add("Width", width > 0 ? size(width) : "");
+        add("Height", w.height > 0 ? size(w.height) : "");
+        if (width <= 0) warnings.push("No width entered");
+        if (w.height <= 0) warnings.push("No height entered");
         if (w.height_right != null && size(w.height_right) !== size(w.height)) {
           warnings.push(
             `Left height ${size(w.height)}, right ${size(w.height_right)}: the portal takes one, pick which`
@@ -187,8 +189,8 @@ export function buildPortalItems(
         if (product === "roller") {
           const [minW, maxW] = ROLLER_LIMITS.width;
           const [minH, maxH] = ROLLER_LIMITS.height;
-          if (width / 16 < minW || width / 16 > maxW) warnings.push(`Width outside the portal's ${minW}-${maxW}"`);
-          if (w.height / 16 < minH || w.height / 16 > maxH) warnings.push(`Height outside the portal's ${minH}-${maxH}"`);
+          if (width > 0 && (width / 16 < minW || width / 16 > maxW)) warnings.push(`Width outside the portal's ${minW}-${maxW}"`);
+          if (w.height > 0 && (w.height / 16 < minH || w.height / 16 > maxH)) warnings.push(`Height outside the portal's ${minH}-${maxH}"`);
           add("Model / Hardware", spec.cassette);
           add("Cassette Colour", spec.cassette_colour);
           add("Control Type", motorized ? "MOTORIZED" : spec.manual_control);
@@ -239,8 +241,15 @@ export function buildPortalItems(
           }
         }
 
+        // Per panel, as on the factory sheet: a bay is only ever trimmed at its
+        // outer edges, so its middle blind says nothing.
+        const deduct = product === "roller" ? panelDeduct(w.deduct, panel, w.widths.length) : null;
         const special = [
-          w.deduct && product === "roller" ? `Deduct ${w.deduct === "Dl" ? "left" : w.deduct === "Dr" ? "right" : "both sides"}` : "",
+          // Elite hides the reverse roll checkbox on a cassette, so it goes in words.
+          product === "roller" && defaults.roll ? "Reverse roll" : "",
+          deduct
+            ? `Deduct ${defaults.d_value ? `${defaults.d_value}" ` : ""}${deduct === "Dl" ? "left" : deduct === "Dr" ? "right" : "both sides"}`
+            : "",
           w.note.trim(),
           defaults.extra_note.trim(),
         ].filter(Boolean);

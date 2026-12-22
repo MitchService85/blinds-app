@@ -21,6 +21,15 @@ const both = { ...setFloorKind(blinds, "both"), drapery: { measure: "finished" a
 const drape = win("d", { product: "drapery", stacking: "LEFT STACK" }, { deduct: "D", widths: [200 * 16] });
 const blind = win("b", { product: "roller" });
 
+describe("changing what a floor is", () => {
+  it("keeps each kind's fabrics on that kind", () => {
+    const withFabrics = { ...both, portal: { ...both.portal, fabrics: { LR: "Roller cloth", "drapery:LR": "Drape cloth" } } };
+    const now = setFloorKind(withFabrics, "drapery");
+    expect(now.portal?.fabrics).toEqual({ LR: "Drape cloth", "roller:LR": "Roller cloth" });
+    expect(setFloorKind(now, "blinds").portal?.fabrics).toEqual({ LR: "Roller cloth", "drapery:LR": "Drape cloth" });
+  });
+});
+
 describe("what a floor is", () => {
   it("reads floors from before the question as blinds", () => {
     expect(floorKind(blankFloorDefaults())).toBe("blinds");

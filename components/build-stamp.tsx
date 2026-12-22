@@ -83,7 +83,7 @@ export function BuildStamp() {
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="min-h-9 rounded-md bg-blue-600 px-3 font-semibold text-white active:bg-blue-700"
+              className="min-h-11 rounded-md bg-blue-600 px-3 font-semibold text-white active:bg-blue-700"
             >
               Reload
             </button>
@@ -91,7 +91,7 @@ export function BuildStamp() {
         )}
       </div>
       {/* The commit, small: what I need when a screenshot comes back. */}
-      {version && <span className="font-mono text-[10px] opacity-70">build {sha}</span>}
+      {version && <span className="font-mono text-[10px]">build {sha}</span>}
     </div>
   );
 }

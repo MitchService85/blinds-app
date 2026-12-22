@@ -98,7 +98,7 @@ export function DeficiencyReportCard({
       setMessage(
         `Exported ${s.total} — ${s.fixed} fixed, ${s.open} open.` +
           (unsaid > 0
-            ? ` ${unsaid} of the fixed have nothing written under “What was done” — open the blind and tap Edit › on it to add it.`
+            ? ` ${unsaid} of the fixed have nothing written under “What was done” — open the unit and tap Edit › on it to add it.`
             : "")
       );
     } catch {

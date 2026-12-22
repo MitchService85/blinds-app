@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { checkFloorTagSpread, checkUnitWindows } from "@/lib/checks";
+import { checkFloorTagSpread, checkUnitWindows, type MeasurementWarning } from "@/lib/checks";
 import { Icon } from "@/components/icon";
 import { compressImage } from "@/lib/photos";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -41,7 +41,7 @@ import { deficiencyOpen, hasLegacyIssue, legacyIssueOpen } from "@/lib/issues";
 import { floorToEighth, formatFraction, totalWidth } from "@/lib/fractions";
 import type { ControlOverride, Deduct, Floor, MeasureOverride, MountType, PortalOverride, Project, Unit, WindowRecord, UnitPhoto } from "@/lib/types";
 import { floorKind, isDrape } from "@/lib/covering";
-import { DrapeForm } from "@/components/drape-form";
+import { DrapeForm, stackLabel } from "@/components/drape-form";
 import { Keypad, usePrecision } from "@/components/keypad";
 import {
   measureOverrideOf as sharedMeasureOverrideOf,
@@ -52,6 +52,7 @@ import { syncUnitTagIndices } from "@/components/window-tags";
 import { blockedOf, installOf, isBlocked } from "@/components/status";
 import { BlindIssues, type IssuePanel } from "@/components/window-issue";
 import { BackButton } from "@/components/back-button";
+import { Sheet } from "@/components/sheet";
 import { useRemoteVersion } from "@/lib/sync-events";
 
 interface DraftWindow {
@@ -245,10 +246,15 @@ export default function WindowEntryPage() {
   /** What Save just stored ("LR2 · 48 3/8 × 84"), shown on the button: the
    * saved row itself is in the list below the fold. */
   const [lastSaved, setLastSaved] = useState("");
-  /** The height came from the last blind and has not been looked at. The
-   * carried room gets an amber banner; a carried height used to get nothing,
-   * and a window a foot shorter went in at the old height. */
-  const [heightCarried, setHeightCarried] = useState(false);
+  /** The height came from the last blind ("last") or the same room in another
+   * unit ("unit") and has not been looked at. The carried room gets an amber
+   * banner; a carried height used to get nothing, and a window a foot shorter
+   * went in at the old height. */
+  const [heightCarried, setHeightCarried] = useState<false | "last" | "unit">(false);
+  /** A drape's right-hand drop, carried the same way but looked at on its own. */
+  const [rightCarried, setRightCarried] = useState(false);
+  /** A saved row is loaded in the form, whichever way it was opened. */
+  const [editing, setEditing] = useState(false);
   /** Editing a blind opened from the list: Save goes back to the list
    * instead of starting a new blank window that a stray digit would create. */
   const [editFromList, setEditFromList] = useState(false);
@@ -449,7 +455,10 @@ export default function WindowEntryPage() {
     return matches[0].height;
   }
 
-  function patchDraft(patch: Partial<Omit<DraftWindow, "id" | "tag_base">>) {
+  function patchDraft(change: Partial<Omit<DraftWindow, "id" | "tag_base">>) {
+    // "Looks right" was said about the old numbers, not these.
+    const resized = "widths" in change || "height" in change || "height_right" in change;
+    const patch = resized ? { ...change, checks_ack: false } : change;
     setDraft((d) => ({ ...d, ...patch }));
     // Keep the ref in lockstep synchronously — the queued lazy-create below
     // reads draftRef.current, and the effect that syncs it has not run yet,
@@ -479,118 +488,97 @@ export default function WindowEntryPage() {
     // over from Save · next) but no row exists yet. Create it now, on the
     // first real edit, so rapid-fire zone-run entry is just width-tap-save —
     // queued so a fast burst of taps can't race and create duplicate rows.
-    writeQueueRef.current = writeQueueRef.current.then(async () => {
-      const latest = draftRef.current;
-
-      // An earlier queued turn already created the row. We cannot just bail:
-      // this patch landed while `draft.id` was still stale in the closure
-      // above, so it never took the update branch, and dropping it here would
-      // silently lose the field — it shows in the UI (draftRef has it) but
-      // never reaches the database. Persist the current draft onto the row
-      // instead. Idempotent, and it captures every field at once.
-      if (latest.id !== null) {
-        const existing = await getWindow(latest.id);
-        if (existing) {
-          await upsertWindow({
-            ...existing,
-            widths: latest.widths,
-            height: latest.height,
-            height_right: latest.height_right,
-            quantity: latest.quantity,
-            control_override: latest.control_override,
-            mount_override: latest.mount_override,
-            panel_controls: latest.panel_controls,
-            checks_ack: latest.checks_ack,
-            measure_override: measureOverrideOf(latest),
-            chain_length: latest.chain_length ?? null,
-            motorized_override: latest.motorized_override ?? null,
-            deduct: latest.deduct,
-            longer_chain: latest.longer_chain,
-            note: latest.note,
-            portal_override: latest.portal_override,
-          });
-          await refreshWindows();
-        }
-        return;
-      }
-
-      const created = await createWindow({
-        unit_id: unitId,
-        tag_base: latest.tag_base ?? "",
-        tag_index: 0,
-        widths: latest.widths,
-        height: latest.height,
-        height_right: latest.height_right,
-        quantity: latest.quantity,
-        control_override: latest.control_override,
-        mount_override: latest.mount_override,
-        panel_controls: latest.panel_controls,
-        checks_ack: latest.checks_ack,
-        measure_override: measureOverrideOf(latest),
-        chain_length: latest.chain_length ?? null,
-        motorized_override: latest.motorized_override ?? null,
-        deduct: latest.deduct,
-        longer_chain: latest.longer_chain,
-        note: latest.note,
-        portal_override: latest.portal_override,
-        sort_order: windowsRef.current.length,
-      });
-      draftRef.current = { ...draftRef.current, id: created.id };
-      setDraft((d) => (d.id === null ? { ...d, id: created.id } : d));
-      await syncUnitTagIndices(unitId);
-      await refreshWindows();
-    });
+    writeQueueRef.current = writeQueueRef.current.then(persistDraft);
   }
 
-  async function selectTag(tag: string) {
-    setError(null);
-    setTagChosen(true);
-    if (draft.id) {
-      const id = draft.id;
-      const current = windows.find((w) => w.id === id);
-      setDraft((d) => ({ ...d, tag_base: tag }));
-      if (current) {
-        await upsertWindow({ ...current, tag_base: tag });
+  /** Write the draft: onto its row, or as a new one. Only ever run on the queue. */
+  async function persistDraft() {
+    const latest = draftRef.current;
+
+    // An earlier queued turn already created the row. We cannot just bail:
+    // this patch landed while `draft.id` was still stale in the closure
+    // above, so it never took the update branch, and dropping it here would
+    // silently lose the field — it shows in the UI (draftRef has it) but
+    // never reaches the database. Persist the current draft onto the row
+    // instead. Idempotent, and it captures every field at once.
+    if (latest.id !== null) {
+      const existing = await getWindow(latest.id);
+      if (existing) {
+        await upsertWindow({
+          ...existing,
+          tag_base: latest.tag_base ?? existing.tag_base,
+          widths: latest.widths,
+          height: latest.height,
+          height_right: latest.height_right,
+          quantity: latest.quantity,
+          control_override: latest.control_override,
+          mount_override: latest.mount_override,
+          panel_controls: latest.panel_controls,
+          checks_ack: latest.checks_ack,
+          measure_override: measureOverrideOf(latest),
+          chain_length: latest.chain_length ?? null,
+          motorized_override: latest.motorized_override ?? null,
+          deduct: latest.deduct,
+          longer_chain: latest.longer_chain,
+          note: latest.note,
+          portal_override: latest.portal_override,
+        });
+        if (existing.tag_base !== latest.tag_base) await syncUnitTagIndices(unitId);
+        await refreshWindows();
       }
-      await syncUnitTagIndices(unitId);
-      await refreshWindows();
       return;
     }
 
-    // Only blinds borrow a height from the same room elsewhere: a drape has
-    // two, and taping one drop is no trouble next to ordering the wrong one.
-    const height = draft.height || (isDrape(draft, floor?.defaults) ? 0 : findPrefillHeight(tag));
-    // Every draft field must be persisted here, mirroring the lazy-create in
-    // patchDraft: options set BEFORE the tag is picked (quantity, chain,
-    // motorized, mount/tight, per-panel controls) live only in the draft at
-    // this point, and a partial create silently drops them while the UI keeps
-    // showing them — later patches merge single fields onto the wrong base.
     const created = await createWindow({
       unit_id: unitId,
-      tag_base: tag,
+      tag_base: latest.tag_base ?? "",
       tag_index: 0,
-      widths: draft.widths,
-      height,
-      height_right: draft.height_right,
-      quantity: draft.quantity,
-      control_override: draft.control_override,
-      mount_override: draft.mount_override,
-      // The legacy tight boolean is derived from this in lib/db.ts's window
-      // write funnel, so every path agrees.
-      measure_override: draft.measure_override,
-      panel_controls: draft.panel_controls.length > 0 ? draft.panel_controls : null,
-      checks_ack: draft.checks_ack,
-      chain_length: draft.chain_length,
-      motorized_override: draft.motorized_override,
-      deduct: draft.deduct,
-      longer_chain: draft.longer_chain,
-      note: draft.note,
-      portal_override: draft.portal_override,
-      sort_order: windows.length,
+      widths: latest.widths,
+      height: latest.height,
+      height_right: latest.height_right,
+      quantity: latest.quantity,
+      control_override: latest.control_override,
+      mount_override: latest.mount_override,
+      panel_controls: latest.panel_controls,
+      checks_ack: latest.checks_ack,
+      measure_override: measureOverrideOf(latest),
+      chain_length: latest.chain_length ?? null,
+      motorized_override: latest.motorized_override ?? null,
+      deduct: latest.deduct,
+      longer_chain: latest.longer_chain,
+      note: latest.note,
+      portal_override: latest.portal_override,
+      sort_order: windowsRef.current.length,
     });
-    setDraft((d) => ({ ...d, id: created.id, tag_base: tag, height }));
+    draftRef.current = { ...draftRef.current, id: created.id };
+    setDraft((d) => (d.id === null ? { ...d, id: created.id } : d));
     await syncUnitTagIndices(unitId);
     await refreshWindows();
+  }
+
+  /**
+   * Pick the room. On its own that is not a measurement, so it writes nothing:
+   * it used to save a row on the spot with a height borrowed from another
+   * unit, and a tap followed by Back left a 0-wide blind on the unit.
+   */
+  function selectTag(tag: string) {
+    setError(null);
+    setTagChosen(true);
+    const was = draftRef.current;
+    // Only blinds borrow a height from the same room elsewhere: a drape has
+    // two, and taping one drop is no trouble next to ordering the wrong one.
+    let height = was.height;
+    if (was.id === null && !isDrape(was, floor?.defaults) && (height === 0 || heightCarried === "unit")) {
+      height = findPrefillHeight(tag);
+      setHeightCarried(height > 0 && "unit");
+    }
+    draftRef.current = { ...was, tag_base: tag, height };
+    setDraft((d) => ({ ...d, tag_base: tag, height }));
+    // Entered before the room was picked, so it is only in the draft so far.
+    const waiting = was.tag_base === null && !isEmptyDraft(was);
+    writeQueueRef.current = writeQueueRef.current.then(async () => {
+      if (waiting || draftRef.current.id !== null) await persistDraft();
+    });
   }
 
   /**
@@ -650,6 +638,8 @@ export default function WindowEntryPage() {
 
   function removePanel(index: number) {
     if (draft.widths.length <= 1) return;
+    const w = draft.widths[index];
+    if (w > 0 && !confirm(`Remove the ${formatFraction(floorToEighth(w))} panel?`)) return;
     const widths = draft.widths.filter((_, i) => i !== index);
     // panel_controls is parallel to widths, so the removed panel's entry goes
     // with it — otherwise its control silently shifts onto the next panel
@@ -679,6 +669,9 @@ export default function WindowEntryPage() {
       // keypad keeps the deleted window's digit buffer and the next tap
       // appends to it, committing a corrupted width into the blank draft.
       setDraft(blankDraft(draft.portal_override?.product));
+      setEditing(false);
+      setHeightCarried(false);
+      setRightCarried(false);
       setActiveField(0);
       setNoteOpen(false);
       setDraftSeq((n) => n + 1);
@@ -690,6 +683,8 @@ export default function WindowEntryPage() {
     setDraft({ ...blankDraft(product), tag_base: project?.building_type === "commercial" ? "" : null });
     setTagChosen(true);
     setHeightCarried(false);
+    setRightCarried(false);
+    setEditing(false);
     setSavedCheck(null);
     setError(null);
     setActiveField(0);
@@ -716,7 +711,9 @@ export default function WindowEntryPage() {
 
   function loadForEdit(w: WindowRecord) {
     setEditFromList(entryOpen === false);
+    setEditing(true);
     setHeightCarried(false);
+    setRightCarried(false);
     setSavedCheck(null);
     setEntryOpen(true);
     setTagChosen(true);
@@ -793,10 +790,14 @@ export default function WindowEntryPage() {
     setLastSaved(
       `${savedLabel} · ${draft.widths.map((w) => formatFraction(floorToEighth(w))).join(" + ")} × ${formatFraction(
         floorToEighth(draft.height)
-      )}`
+      )}${
+        drape
+          ? `${draft.height_right ? ` / ${formatFraction(floorToEighth(draft.height_right))}` : ""} · ${stackLabel(draft.portal_override?.stacking)}`
+          : ""
+      }`
     );
     const check = savedId ? windowWarnings.get(savedId) : undefined;
-    setSavedCheck(savedId && check ? { id: savedId, label: savedLabel, message: check } : null);
+    setSavedCheck(savedId && check ? { id: savedId, label: savedLabel, message: check.message } : null);
     setJustSaved(true);
     window.setTimeout(() => setJustSaved(false), 2500);
     if (editFromList) {
@@ -815,7 +816,12 @@ export default function WindowEntryPage() {
       }
       return;
     }
-    setHeightCarried(draft.height > 0);
+    setHeightCarried(draft.height > 0 && "last");
+    setRightCarried(draft.height_right !== null);
+    setEditing(false);
+    // Deduct is under the Save bar, so it gets scrolled to; without this the
+    // next blind was typed with its room and numbers off the top of the screen.
+    window.scrollTo({ top: 0 });
     setDraft({
       id: null,
       // Carry the tag and height forward — rapid-fire zone-run entry (see
@@ -1094,10 +1100,14 @@ export default function WindowEntryPage() {
   // in-the-moment guard; this one is for coming back to the unit, which is
   // exactly where the floor tile's ⚠ sends you.
   const reviewing = entryOpen === false;
-  const windowWarnings = new Map(
+  const windowWarnings = new Map<string, MeasurementWarning>(
     (unit
       ? [
-          ...checkUnitWindows(unit, windows, floor?.defaults),
+          // The one on the keypad right now is not missing a size, it is
+          // getting one.
+          ...checkUnitWindows(unit, windows, floor?.defaults).filter(
+            (w) => !(w.missing && entryOpen && w.window_id === draft.id)
+          ),
           ...(reviewing
             ? checkFloorTagSpread([...siblingGroups, { unit, windows }], floor?.defaults).filter((w) =>
                 windows.some((own) => own.id === w.window_id)
@@ -1105,11 +1115,11 @@ export default function WindowEntryPage() {
             : []),
         ]
       : []
-    ).map((w) => [w.window_id, w.message])
+    ).map((w) => [w.window_id, w])
   );
 
   return (
-    <main className="flex flex-1 flex-col gap-4 p-4 pb-8">
+    <main className="flex flex-1 flex-col gap-4 p-4 pb-8 short:gap-2">
       {/* Sticky, mirroring the floating Save button at the bottom: after
           finishing a window mid-scroll, back is always one tap away. Full
           bleed over the page padding so content slides underneath. */}
@@ -1127,19 +1137,26 @@ export default function WindowEntryPage() {
             className="flex min-h-11 items-center gap-1.5 text-left"
           >
             <h1 className="text-xl font-semibold break-words">Unit {unit.number}</h1>
-            <Icon name="note" size={14} className="shrink-0 text-neutral-400" />
+            <Icon name="note" size={14} className="shrink-0 text-neutral-500" />
           </button>
-          {floor && <div className="text-sm text-neutral-500">{floor.label}</div>}
+          {floor && (
+            <div className="truncate text-sm text-neutral-500">
+              {floor.label}
+              {entryOpen && unit.note.trim() && (
+                <b className="font-semibold text-neutral-800 dark:text-neutral-200"> · {unit.note.trim()}</b>
+              )}
+            </div>
+          )}
         </div>
         {draft.id && (
-          <span className="shrink-0 text-xs text-emerald-600 dark:text-emerald-400">✓ saved</span>
+          <span className="shrink-0 text-xs text-emerald-700 dark:text-emerald-400">✓ saved</span>
         )}
         {/* The busiest screen in the app gets a way in to the guide, at the
             point of need. Quiet on purpose: it is for the first week. */}
         <Link
-          href="/help#measuring"
-          aria-label="How to measure"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-400 active:bg-neutral-200 dark:active:bg-neutral-800"
+          href={entryOpen && drape ? "/help#drapes" : "/help#measuring"}
+          aria-label={entryOpen && drape ? "How to measure drapes" : "How to measure"}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-500 active:bg-neutral-200 dark:active:bg-neutral-800"
         >
           <Icon name="help" size={20} />
         </Link>
@@ -1162,7 +1179,7 @@ export default function WindowEntryPage() {
               </>
             ) : (
               <>
-                <b>Blocked.</b> Say why in the unit note, or add a deficiency on the blind that&apos;s wrong.
+                <b>Blocked.</b> Say why in the unit note, or add a deficiency on the {kind === "both" ? "blind or drape" : kind === "drapery" ? "drape" : "blind"} that&apos;s wrong.
               </>
             )}
             {blockedOf(unit) && unit.note.trim() && openCount > 0 && (
@@ -1181,10 +1198,10 @@ export default function WindowEntryPage() {
         </div>
       )}
 
-      {/* While measuring a unit with no note, the offer to add one sits below
-          the keypad instead: up here it cost the row that kept the fraction
-          keys clear of the Save bar. */}
-      {!(entryOpen && !unit.note && !unitNoteOpen) && (
+      {/* While measuring, the note sits below the keypad instead: up here it
+          cost the row that kept the fraction keys clear of the Save bar. Its
+          words are in the header meanwhile. */}
+      {(!entryOpen || unitNoteOpen) && (
       <button
         type="button"
         onClick={() => setUnitNoteOpen((v) => !v)}
@@ -1210,7 +1227,7 @@ export default function WindowEntryPage() {
           <button
             type="button"
             onClick={() => setUnitNoteOpen(false)}
-            className="min-h-10 self-end rounded-lg bg-neutral-100 px-4 text-sm font-medium dark:bg-neutral-800"
+            className="min-h-11 self-end rounded-lg bg-neutral-100 px-4 text-sm font-medium dark:bg-neutral-800"
           >
             Done
           </button>
@@ -1223,7 +1240,7 @@ export default function WindowEntryPage() {
       {/* Install-phase bookkeeping; hidden while measuring a unit that has
           none recorded, so the entry screen keeps the keypad above the fold. */}
       {(entryOpen === false || (unit.removed ?? 0) > 0) && (
-      <div className="flex min-h-11 items-center gap-2 rounded-lg border border-dashed border-neutral-300 px-3 py-1.5 text-sm text-neutral-600 dark:border-neutral-700 dark:text-neutral-300">
+      <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-lg border border-dashed border-neutral-300 px-3 py-1.5 text-sm text-neutral-600 dark:border-neutral-700 dark:text-neutral-300">
         <Icon name="trash" className="text-neutral-500" />
         <span className="flex-1">Old blinds removed</span>
         <button
@@ -1300,22 +1317,18 @@ export default function WindowEntryPage() {
       )}
 
       {photoView && (
-        <div
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-4"
-          onClick={() => setPhotoView(null)}
-        >
+        <Sheet label="Photo" onClose={() => setPhotoView(null)} className="max-w-lg items-center self-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={photoView.data}
             alt="Unit note photo"
-            className="max-h-[80vh] max-w-full rounded-lg object-contain"
+            className="max-h-[75dvh] max-w-full rounded-lg object-contain"
           />
           <div className="mt-4 flex gap-3">
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleDeletePhoto(photoView.id);
+              onClick={() => {
+                if (confirm("Delete this photo? It can't be brought back.")) void handleDeletePhoto(photoView.id);
               }}
               className="min-h-11 rounded-lg bg-red-600 px-4 text-sm font-medium text-white"
             >
@@ -1323,12 +1336,13 @@ export default function WindowEntryPage() {
             </button>
             <button
               type="button"
+              onClick={() => setPhotoView(null)}
               className="min-h-11 rounded-lg bg-neutral-700 px-4 text-sm font-medium text-white"
             >
               Close
             </button>
           </div>
-        </div>
+        </Sheet>
       )}
 
       {entryOpen && (
@@ -1345,12 +1359,16 @@ export default function WindowEntryPage() {
             }`}
           >
             <h2 className="text-base leading-tight font-semibold">
-              {editFromList ? "Edit" : "New"} {noun}
+              {editing ? "Edit" : "New"} {noun}
             </h2>
-            {draft.tag_base !== null && (
+            {draft.tag_base === null ? (
+              <span className={`text-xs ${isEmptyDraft(draft) ? "text-neutral-500" : "font-semibold text-amber-800 dark:text-amber-300"}`}>
+                Pick a room{isEmptyDraft(draft) ? "" : " to save this"}
+              </span>
+            ) : (
               <span className="truncate text-xs">
                 {tagCarried && <>Still {draft.tag_base}, </>}
-                {editFromList ? "" : "saves as "}
+                {editing ? "" : "saves as "}
                 <span className="font-mono font-semibold">
                   {draft.tag_base === "" ? unit.number : `${unit.number}-${previewLabel()}`}
                 </span>
@@ -1374,6 +1392,7 @@ export default function WindowEntryPage() {
         <button
           type="button"
           onClick={() => selectTag("")}
+          aria-pressed={draft.tag_base === ""}
           className={`min-h-11 shrink-0 rounded-full border border-dashed px-4 text-sm font-medium ${
             draft.tag_base === ""
               ? "border-blue-600 bg-blue-600 text-white"
@@ -1387,6 +1406,7 @@ export default function WindowEntryPage() {
             key={tag}
             type="button"
             onClick={() => selectTag(tag)}
+            aria-pressed={draft.tag_base === tag}
             className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-medium ${
               draft.tag_base === tag
                 ? tagCarried
@@ -1400,8 +1420,16 @@ export default function WindowEntryPage() {
         ))}
       </div>
       {!mixed &&
-        draft.tag_base !== null &&
-        (tagCarried ? (
+        (draft.tag_base === null ? (
+          // Numbers typed before a room are not stored anywhere yet.
+          <div
+            className={`-my-1 flex min-h-7 items-center text-sm ${
+              isEmptyDraft(draft) ? "text-neutral-500" : "font-semibold text-amber-800 dark:text-amber-300"
+            }`}
+          >
+            Pick a room{isEmptyDraft(draft) ? "" : " to save this"}
+          </div>
+        ) : tagCarried ? (
           /* The room is the one thing here that no measurement can catch
              later: a wrong width looks wrong, a bedroom labelled LR looks
              like a living room. So it gets the loud treatment until it is
@@ -1418,7 +1446,7 @@ export default function WindowEntryPage() {
         ) : (
           <div className="-my-1 flex min-h-7 items-center text-sm text-neutral-500">
             <span>
-              {editFromList ? "Editing " : "Will save as "}
+              {editing ? "Editing " : "Will save as "}
               <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">
                 {draft.tag_base === "" ? unit.number : `${unit.number}-${previewLabel()}`}
               </span>
@@ -1440,7 +1468,7 @@ export default function WindowEntryPage() {
               const w = windows.find((x) => x.id === savedCheck.id);
               if (w) loadForEdit(w);
             }}
-            className="min-h-11 shrink-0 rounded-lg px-3 text-xs font-semibold text-blue-600"
+            className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-semibold text-blue-600"
           >
             Edit
           </button>
@@ -1450,7 +1478,7 @@ export default function WindowEntryPage() {
               void acknowledgeChecks(savedCheck.id);
               setSavedCheck(null);
             }}
-            className="min-h-11 shrink-0 rounded-lg border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-800 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
+            className="min-h-11 shrink-0 rounded-lg border border-neutral-300 bg-white px-3 text-sm font-medium text-neutral-800 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
           >
             Looks right
           </button>
@@ -1467,11 +1495,12 @@ export default function WindowEntryPage() {
             note: draft.note,
           }}
           field={typeof activeField === "number" ? "width" : activeField}
-          heightCarried={heightCarried}
+          carried={{ height: heightCarried !== false, height_right: rightCarried }}
           draftSeq={draftSeq}
           onField={(field) => {
             setActiveField(field === "width" ? 0 : field);
-            if (field === "height" || field === "height_right") setHeightCarried(false);
+            if (field === "height") setHeightCarried(false);
+            if (field === "height_right") setRightCarried(false);
           }}
           onChange={({ width, stacking, ...rest }) => {
             setError(null);
@@ -1490,6 +1519,7 @@ export default function WindowEntryPage() {
         <button
           type="button"
           onClick={() => setActiveField(typeof activeField === "number" ? activeField : 0)}
+          aria-pressed={!activeIsHeight}
           className={`min-h-11 flex-1 text-sm font-medium ${
             !activeIsHeight ? "bg-blue-600 text-white" : "bg-white dark:bg-neutral-900"
           }`}
@@ -1509,6 +1539,7 @@ export default function WindowEntryPage() {
             setActiveField("height");
             setHeightCarried(false);
           }}
+          aria-pressed={activeField === "height"}
           className={`min-h-11 flex-1 text-sm font-medium ${
             activeField === "height" ? "bg-blue-600 text-white" : "bg-white dark:bg-neutral-900"
           }`}
@@ -1519,7 +1550,7 @@ export default function WindowEntryPage() {
           )}
           {heightCarried && draft.height > 0 && !activeIsHeight && (
             <span className="ml-1.5 rounded bg-amber-100 px-1 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">
-              same as last
+              {heightCarried === "unit" ? "from another unit" : "same as last"}
             </span>
           )}
         </button>
@@ -1533,13 +1564,13 @@ export default function WindowEntryPage() {
           {draft.widths.map((w, i) => (
             <div
               key={i}
-              className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm ${
+              className={`flex items-center rounded-full border text-sm ${
                 activeField === i
                   ? "border-blue-600 bg-blue-50 dark:bg-blue-950"
                   : "border-neutral-300 dark:border-neutral-700"
               }`}
             >
-              <button type="button" onClick={() => setActiveField(i)} className="font-mono">
+              <button type="button" onClick={() => setActiveField(i)} className="min-h-11 min-w-11 px-3 font-mono">
                 {formatFraction(floorToEighth(w))}
               </button>
               {draft.widths.length > 1 && (
@@ -1547,7 +1578,7 @@ export default function WindowEntryPage() {
                   type="button"
                   onClick={() => removePanel(i)}
                   aria-label={`Remove panel ${i + 1}`}
-                  className="min-h-6 min-w-6 text-neutral-500"
+                  className="min-h-11 min-w-11 rounded-full text-lg text-neutral-500"
                 >
                   ×
                 </button>
@@ -1557,7 +1588,7 @@ export default function WindowEntryPage() {
           <button
             type="button"
             onClick={addPanel}
-            className="min-h-9 rounded-full bg-neutral-100 px-3 text-sm font-medium dark:bg-neutral-800"
+            className="min-h-11 rounded-full bg-neutral-100 px-4 text-sm font-medium dark:bg-neutral-800"
           >
             + panel
           </button>
@@ -1604,6 +1635,7 @@ export default function WindowEntryPage() {
                 key={value}
                 type="button"
                 onClick={() => patchDraft({ deduct: draft.deduct === value ? null : value })}
+                aria-pressed={draft.deduct === value}
                 className={`min-h-11 flex-1 text-sm font-medium ${
                   draft.deduct === value ? "bg-blue-600 text-white" : "bg-white dark:bg-neutral-900"
                 }`}
@@ -1638,7 +1670,7 @@ export default function WindowEntryPage() {
                     key={i}
                     type="button"
                     onClick={() => cyclePanelControl(i)}
-                    className={`min-h-11 min-w-16 shrink-0 rounded-lg border px-2 text-xs font-medium ${
+                    className={`min-h-11 min-w-16 shrink-0 rounded-lg border px-2 text-sm font-medium ${
                       own
                         ? "border-blue-600 bg-blue-600 text-white"
                         : "border-neutral-300 bg-white text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400"
@@ -1707,7 +1739,7 @@ export default function WindowEntryPage() {
           <div className="flex overflow-hidden rounded-lg border border-neutral-300 dark:border-neutral-700">
             {(
               [
-                [null, "Floor"],
+                [null, "Floor default"],
                 ["tight", "Tight"],
                 ["finished", "Finished"],
                 ["none", "Not noted"],
@@ -1718,7 +1750,7 @@ export default function WindowEntryPage() {
                 type="button"
                 onClick={() => patchDraft({ measure_override: m })}
                 aria-pressed={draft.measure_override === m}
-                className={`min-h-11 flex-1 text-xs font-medium ${
+                className={`min-h-11 flex-1 text-sm font-medium ${
                   draft.measure_override === m
                     ? "bg-blue-600 text-white"
                     : "bg-white text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300"
@@ -1745,7 +1777,7 @@ export default function WindowEntryPage() {
                 type="button"
                 onClick={() => patchDraft({ mount_override: mount })}
                 aria-pressed={draft.mount_override === mount}
-                className={`min-h-11 flex-1 text-xs font-medium ${
+                className={`min-h-11 flex-1 text-sm font-medium ${
                   draft.mount_override === mount
                     ? "bg-blue-600 text-white"
                     : "bg-white text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300"
@@ -1772,7 +1804,7 @@ export default function WindowEntryPage() {
                 type="button"
                 onClick={() => patchDraft({ motorized_override: motor })}
                 aria-pressed={draft.motorized_override === motor}
-                className={`min-h-11 flex-1 text-xs font-medium ${
+                className={`min-h-11 flex-1 text-sm font-medium ${
                   draft.motorized_override === motor
                     ? "bg-blue-600 text-white"
                     : "bg-white text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300"
@@ -1854,7 +1886,7 @@ export default function WindowEntryPage() {
           <button
             type="button"
             onClick={() => setNoteOpen(true)}
-            className="min-h-9 self-start rounded-lg bg-neutral-100 px-3 text-sm font-medium dark:bg-neutral-800"
+            className="min-h-11 self-start rounded-lg bg-neutral-100 px-3 text-sm font-medium dark:bg-neutral-800"
           >
             + Note
           </button>
@@ -1865,7 +1897,7 @@ export default function WindowEntryPage() {
       </>
       )}
 
-      {!unit.note && !unitNoteOpen && (
+      {!unitNoteOpen && (
       <button
         type="button"
         onClick={() => setUnitNoteOpen((v) => !v)}
@@ -2055,7 +2087,7 @@ export default function WindowEntryPage() {
               <button
                 type="button"
                 onClick={() => handleDeleteWindow(w.id)}
-                className="min-h-11 rounded-lg bg-red-50 px-3 text-sm font-medium text-red-600 dark:bg-red-950 dark:text-red-300"
+                className="min-h-11 rounded-lg bg-red-50 px-3 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300"
               >
                 Delete
               </button>
@@ -2065,22 +2097,24 @@ export default function WindowEntryPage() {
             <div className="flex items-center gap-2 rounded-lg bg-neutral-100 py-1 pl-3 pr-1 dark:bg-neutral-800/70">
               <RulerIcon className="text-neutral-500" />
               <div className="flex-1 text-xs text-neutral-700 dark:text-neutral-300">
-                <span className="font-semibold">Check:</span> {windowWarnings.get(w.id)}
+                <span className="font-semibold">Check:</span> {windowWarnings.get(w.id)?.message}
               </div>
-              <button
-                type="button"
-                onClick={() => void acknowledgeChecks(w.id)}
-                className="min-h-11 shrink-0 rounded-lg border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-800 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
-              >
-                Looks right
-              </button>
+              {!windowWarnings.get(w.id)?.missing && (
+                <button
+                  type="button"
+                  onClick={() => void acknowledgeChecks(w.id)}
+                  className="min-h-11 shrink-0 rounded-lg border border-neutral-300 bg-white px-3 text-sm font-medium text-neutral-800 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
+                >
+                  Looks right
+                </button>
+              )}
             </div>
           )}
           {w.checks_ack && (
             <button
               type="button"
               onClick={() => void acknowledgeChecks(w.id, false)}
-              className="min-h-11 self-start text-xs text-neutral-500 underline decoration-dotted underline-offset-2"
+              className="min-h-11 self-start text-sm text-neutral-500 underline decoration-dotted underline-offset-2"
             >
               Checked, looks right · Turn checks back on
             </button>
@@ -2088,6 +2122,7 @@ export default function WindowEntryPage() {
           <BlindIssues
             issues={issues}
             windowId={w.id}
+            drape={isDrape(w, floor?.defaults)}
             onAdd={(issue) => void handleAddIssue(w.id, issue)}
             {...issueHandlers}
           />
@@ -2109,7 +2144,7 @@ export default function WindowEntryPage() {
                 ✓ Saved {lastSaved}
               </div>
             )}
-            <div className="flex w-full gap-2">
+            <div className="flex w-full flex-wrap gap-2">
               {(mixed
                 ? ([["roller", "+ Blind"], ["drapery", "+ Drape"]] as const)
                 : ([[undefined, kind === "drapery" ? "+ Add drape" : "+ Add window"]] as const)
@@ -2118,7 +2153,7 @@ export default function WindowEntryPage() {
                   key={label}
                   type="button"
                   onClick={() => startAdd(product)}
-                  className="min-h-14 flex-1 rounded-xl bg-blue-600 px-2 text-base font-semibold text-white shadow-lg active:bg-blue-700"
+                  className="min-h-14 flex-1 whitespace-nowrap rounded-xl bg-blue-600 px-3 text-base font-semibold text-white shadow-lg active:bg-blue-700"
                 >
                   {label}
                 </button>

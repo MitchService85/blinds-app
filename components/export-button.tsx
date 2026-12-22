@@ -11,6 +11,8 @@ import { formatExportDate, useExportHistory } from "@/lib/export/history";
 import { diffExports } from "@/lib/export/diff";
 import type { ExportDiff, WindowChange } from "@/lib/export/diff";
 import type { ExportInput } from "@/lib/export/shared";
+import { isDrape } from "@/lib/covering";
+import { Sheet } from "@/components/sheet";
 import { ExportHistorySheet } from "./export-history-sheet";
 
 interface ExportButtonProps {
@@ -72,20 +74,19 @@ export function ExportButton({
 
   async function handleExportClick() {
     const exportableUnits = units.filter((u) => u.status !== "na");
-    const totalWindows = exportableUnits.reduce(
-      (sum, u) => sum + (windowsByUnit.get(u.id)?.length ?? 0),
-      0
-    );
+    // Blinds only: drapes are never on this sheet.
+    const blindsIn = (u: Unit) => (windowsByUnit.get(u.id) ?? []).filter((w) => !isDrape(w, floor.defaults));
+    const totalWindows = exportableUnits.reduce((sum, u) => sum + blindsIn(u).length, 0);
 
     if (totalWindows === 0) {
       const proceed = window.confirm(
-        "This floor has no windows yet. Export an empty file anyway?"
+        "This floor has no blinds measured. Export an empty file anyway?"
       );
       if (!proceed) return;
     }
 
     const warnings = checkFloor(
-      exportableUnits.map((u) => ({ unit: u, windows: windowsByUnit.get(u.id) ?? [] })),
+      exportableUnits.map((u) => ({ unit: u, windows: blindsIn(u) })),
       floor.defaults
     );
     // The hook's diff is null while the history read is in flight; treating
@@ -103,7 +104,7 @@ export function ExportButton({
     const empty =
       totalWindows === 0
         ? []
-        : exportableUnits.filter((u) => (windowsByUnit.get(u.id)?.length ?? 0) === 0).map((u) => u.number);
+        : exportableUnits.filter((u) => blindsIn(u).length === 0).map((u) => u.number);
 
     if (warnings.length > 0 || diff || empty.length > 0) {
       setReview({ warnings, diff, empty });
@@ -201,15 +202,8 @@ export function ExportButton({
       )}
 
       {review && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
-          onClick={() => setReview(null)}
-        >
-          <div
-            className="flex max-h-[80vh] w-full max-w-sm flex-col rounded-xl bg-white p-4 dark:bg-neutral-900"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-2 text-sm font-semibold">Review before exporting</div>
+        <Sheet labelledBy="review-title" onClose={() => setReview(null)}>
+            <h2 id="review-title" className="mb-2 text-base font-semibold">Review before exporting</h2>
 
             <div className="mb-4 flex-1 overflow-y-auto">
               {review.diff && (
@@ -219,7 +213,7 @@ export function ExportButton({
               {review.empty.length > 0 && (
                 <div className="mt-3 rounded-lg bg-neutral-100 px-3 py-2 text-sm text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200">
                   <b>
-                    {review.empty.length} {review.empty.length === 1 ? "unit has" : "units have"} nothing
+                    {review.empty.length} {review.empty.length === 1 ? "unit has" : "units have"} no blinds
                     measured
                   </b>{" "}
                   and will not be on the sheet: {review.empty.slice(0, 12).join(", ")}
@@ -245,7 +239,7 @@ export function ExportButton({
                         </span>
                       );
                       return (
-                        <li key={w.window_id}>
+                        <li key={`${w.window_id}-${w.message}`}>
                           {unitId ? (
                             <Link
                               href={`/project/${floor.project_id}/floor/${floor.id}/unit/${unitId}#w-${w.window_id}`}
@@ -265,7 +259,7 @@ export function ExportButton({
               )}
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex shrink-0 gap-2">
               <button
                 type="button"
                 onClick={() => setReview(null)}
@@ -284,8 +278,7 @@ export function ExportButton({
                 Export
               </button>
             </div>
-          </div>
-        </div>
+        </Sheet>
       )}
     </>
   );

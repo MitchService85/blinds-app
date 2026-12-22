@@ -33,20 +33,24 @@ const STACKS: Array<[string, string]> = [
 ];
 const OFF_CENTRE: [string, string] = ["OFF-CENTRE SPLIT", "Off-centre"];
 
+export function stackLabel(stacking?: string | null): string {
+  return [...STACKS, OFF_CENTRE].find(([value]) => value === stacking)?.[1] ?? "no stack";
+}
+
 const SEGMENTS = "flex overflow-hidden rounded-lg border border-neutral-300 dark:border-neutral-700";
 
 export function DrapeForm({
   values,
   field,
-  heightCarried,
+  carried,
   draftSeq,
   onField,
   onChange,
 }: {
   values: DrapeValues;
   field: DrapeField;
-  /** The heights came from the last drape and have not been looked at. */
-  heightCarried: boolean;
+  /** Heights that came from the last drape and have not been looked at. */
+  carried: { height: boolean; height_right: boolean };
   /** Changes when a different drape is loaded, so the keypad starts fresh. */
   draftSeq: number;
   onField: (field: DrapeField) => void;
@@ -65,7 +69,7 @@ export function DrapeForm({
               ? stacks.find(([value]) => value === values.stacking)?.[1]
               : v && formatFraction(floorToEighth(v));
           const on = field === key;
-          const carried = heightCarried && key !== "width" && !on && Boolean(v);
+          const old = (key === "height" || key === "height_right") && carried[key] && !on && Boolean(v);
           return (
             <button
               key={key}
@@ -78,8 +82,8 @@ export function DrapeForm({
             >
               {label}
               <span
-                className={`rounded px-1 font-mono text-base font-semibold ${
-                  carried
+                className={`rounded font-mono text-sm font-semibold whitespace-nowrap min-[360px]:px-1 min-[360px]:text-base ${
+                  old
                     ? "bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-100"
                     : ""
                 }`}
@@ -91,7 +95,7 @@ export function DrapeForm({
         })}
       </div>
 
-      {heightCarried && field === "width" && values.height > 0 && (
+      {carried.height && field === "width" && values.height > 0 && (
         <div className="-my-1 rounded-lg border border-amber-400 bg-amber-50 px-2 py-1 text-[13px] leading-tight text-amber-900 dark:border-amber-600 dark:bg-amber-950 dark:text-amber-200">
           Heights are the same as the last drape. Tap to change.
         </div>
@@ -129,11 +133,14 @@ export function DrapeForm({
       <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
         <label>
           <span className="mb-1 block text-xs text-neutral-500">Note</span>
-          <textarea
+          {/* One line, so the phone's own done key puts the keyboard away. */}
+          <input
+            type="text"
             value={values.note}
             onChange={(e) => onChange({ note: e.target.value })}
-            rows={2}
-            className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            enterKeyHint="done"
+            className="min-h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm dark:border-neutral-700 dark:bg-neutral-900"
           />
         </label>
       </div>

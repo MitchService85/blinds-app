@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Small phones, and any phone with the browser bars showing. */
+@custom-variant short (@media (max-height: 700px));
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
@@ -16,6 +19,12 @@
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
+    /* Secondary text and links chosen for white paper are too dim on black
+       (4.2 and 3.8 to 1; 4.5 is the minimum), so both step up one here. */
+    --color-neutral-500: oklch(70.8% 0 0);
+  }
+  .text-blue-600 {
+    color: var(--color-blue-400);
   }
 }
 
@@ -44,14 +53,9 @@ summary:active {
   opacity: 0.8;
 }
 
-/* Controls inherit the page face instead of the platform's; checkboxes and
-   date pickers take the brand accent instead of the browser's blue. */
-button,
-input,
-textarea,
-select {
-  font: inherit;
-}
+/* Checkboxes and date pickers take the brand accent instead of the browser's
+   blue. No `font: inherit` here: Tailwind's base already does it, and out here
+   it beat every text-* and font-* class, so all buttons came out 16px regular. */
 input,
 textarea,
 select {
@@ -145,7 +149,7 @@ body {
 }
 
 .safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
 }
 
 /* A <Link> still waiting on the network after a tap (components/back-button.tsx):
@@ -162,5 +166,14 @@ body {
 @keyframes nav-pending-pulse {
   50% {
     opacity: 0.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -11,8 +11,7 @@ import { ExportButton } from "@/components/export-button";
 import { Icon } from "@/components/icon";
 import { deliverFile } from "@/lib/export/deliver";
 import { localDateISO } from "@/lib/export/build-input";
-import { countCovers, coverLabel, floorKind } from "@/lib/covering";
-import { windowBlindCount } from "@/lib/export/shared";
+import { countCovers, coverLabel, floorKind, isDrape } from "@/lib/covering";
 import {
   buildDeficiencyRows,
   suggestedDeficiencyFilename,
@@ -55,6 +54,8 @@ function toDeficiencyFloor(d: FloorData): DeficiencyFloor {
               tag_index: w.tag_index,
               widths: w.widths,
               height: w.height,
+              height_right: w.height_right,
+              drape: isDrape(w, d.floor.defaults),
               deduct: w.deduct,
               issue_note: issue.note,
               issue_fault: issue.fault ?? null,
@@ -118,16 +119,18 @@ export default function ExportPage() {
     : { drapes: 0 };
   const assumed = rows.filter((r) => r.assumed).length;
 
-  /** Every blind on a floor — "27 across 74 blinds" on the file. */
-  function blindCount(f: Floor): number {
-    const d = data.get(f.id);
-    if (!d) return 0;
-    let n = 0;
-    for (const u of d.units) {
-      if (u.status === "na") continue;
-      for (const w of d.windowsByUnit.get(u.id) ?? []) n += windowBlindCount(w);
+  /** What is on the chosen floors: "74 blinds · 3 drapes" on the file. */
+  function coverCount(fs: Floor[]): string {
+    const total = { blinds: 0, drapes: 0 };
+    for (const f of fs) {
+      const d = data.get(f.id);
+      if (!d) continue;
+      const live = d.units.filter((u) => u.status !== "na").flatMap((u) => d.windowsByUnit.get(u.id) ?? []);
+      const c = countCovers(live, f.defaults);
+      total.blinds += c.blinds;
+      total.drapes += c.drapes;
     }
-    return n;
+    return coverLabel(total);
   }
 
   function issueCount(f: Floor): number {
@@ -150,10 +153,9 @@ export default function ExportPage() {
       // reported as one (44 Charles Batch 5, 2026-10-06).
       const picked = floors.filter((f) => selected.has(f.id));
       const flagged = picked.reduce((n, f) => n + issueCount(f), 0);
-      const total = picked.reduce((n, f) => n + blindCount(f), 0);
       const scope =
-        `Open deficiencies only — ${flagged} across ${total} blinds on ${labels.join(", ")}. ` +
-        `Blinds with nothing wrong are left out, so tag numbers skip. ` +
+        `Open deficiencies only — ${flagged} across ${coverCount(picked)} on ${labels.join(", ")}. ` +
+        `Anything with nothing wrong is left out, so tag numbers skip. ` +
         `This is not the factory measure sheet.`;
       const blob = await mod.deficienciesToBlob(
         rows,
@@ -185,7 +187,11 @@ export default function ExportPage() {
       </header>
 
       {/* No factory sheet for a drapery floor: that workbook only knows blinds. */}
-      {floorKind(current.floor.defaults) !== "drapery" && (
+      {floorKind(current.floor.defaults) === "drapery" ? (
+        <p className="text-sm text-neutral-600 dark:text-neutral-300">
+          Drapes don&apos;t go on the factory measure sheet. Order them from the Elite portal sheet.
+        </p>
+      ) : (
       <section className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
         <h2 className="font-semibold">Factory measure sheet</h2>
         <p className="mt-1 mb-3 text-sm text-neutral-500">
@@ -212,12 +218,17 @@ export default function ExportPage() {
       <section className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
         <h2 className="font-semibold">Elite portal sheet</h2>
         <p className="mt-1 mb-3 text-sm text-neutral-500">
-          Every blind and drape as the e-PIC One order form asks for it: fabric, cassette, motor, remote,
-          field by field in the portal&apos;s order.
+          Every blind and drape in the order Elite&apos;s order form asks for it, to type in or copy.
         </p>
         <Link
           href={`/project/${projectId}/floor/${floorId}/portal`}
-          className="flex min-h-14 w-full items-center justify-center rounded-xl bg-blue-600 text-base font-semibold text-white active:bg-blue-700"
+          /* Blue only where there is no factory sheet above it: two equal blue
+             buttons is how the wrong file went out (2026-10-06). */
+          className={`flex min-h-14 w-full items-center justify-center rounded-xl text-base font-semibold ${
+            floorKind(current.floor.defaults) === "drapery"
+              ? "bg-blue-600 text-white active:bg-blue-700"
+              : "border border-neutral-300 text-neutral-700 active:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-200 dark:active:bg-neutral-900"
+          }`}
         >
           Open portal sheet
         </Link>
@@ -226,7 +237,7 @@ export default function ExportPage() {
       <section className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
         <h2 className="font-semibold">Deficiency list</h2>
         <p className="mt-1 mb-3 text-sm text-neutral-500">
-          <b>Open deficiencies only</b> — not a measure sheet. A blind with nothing wrong is left
+          <b>Open deficiencies only</b>, not a measure sheet. Anything with nothing wrong is left
           out, so the tags skip (BR1 and BR3 with no BR2). One row per panel, with a column for
           the PM to approve and one for the factory. Bay notes that say left or right land on
           that panel.

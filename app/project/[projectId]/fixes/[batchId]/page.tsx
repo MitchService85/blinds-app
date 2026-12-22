@@ -23,7 +23,8 @@ import {
 } from "@/lib/db";
 import {
   CANT_REASONS,
-  QUICK_NOTES,
+  isDrapeItem,
+  quickNotes,
   billedInvoiceIds,
   fixCounts,
   fixInvoiceLines,
@@ -562,7 +563,7 @@ export default function FixBatchPage() {
         {fixed && editing && (
           <>
             <Chips
-              options={QUICK_NOTES}
+              options={quickNotes(isDrapeItem(item))}
               note={item.fix_note}
               onToggle={(chip) => edit(item.id, { fix_note: toggleQuickNote(item.fix_note, chip) })}
             />
@@ -699,7 +700,7 @@ export default function FixBatchPage() {
                 ? "Nothing fixed is set to charge."
                 : counts.fixed > 0
                   ? "Everything fixed is billed."
-                  : "Tick blinds off as you fix them; they bill from here."}
+                  : "Tick them off as you fix them; they bill from here."}
           </div>
         </div>
 
@@ -834,7 +835,7 @@ export default function FixBatchPage() {
       <div className="flex flex-col pb-2">
         {confirmDelete ? (
           <div className="flex flex-col gap-2 text-sm">
-            <span>Delete this deficiency batch? The blinds keep their deficiencies; invoices stay.</span>
+            <span>Delete this deficiency batch? The deficiencies stay on their units, and invoices stay.</span>
             <span className="flex gap-2">
               <button
                 type="button"

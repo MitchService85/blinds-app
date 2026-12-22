@@ -82,14 +82,14 @@ export function InstallTile({ unit, covers, openCount = 0, pmCount = 0, onTap }:
       <span className="w-full truncate text-sm font-semibold" title={unit.number}>
         {unit.number}
       </span>
-      <span className="inline-flex items-center gap-1 text-[11px] opacity-90 [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1">
+      <span className="inline-flex items-center gap-1 text-[11px] [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1">
         {subline}
       </span>
       {/* Hardware count, dimmer than the status line so the install state
           still reads first. Skipped on N/A units and on units with nothing
           measured yet — there is no bracket count to carry up there. */}
       {state !== "na" && covers.blinds + covers.drapes > 0 && (
-        <span className="text-[11px] opacity-90">
+        <span className="text-[11px]">
           {coverLabel(covers)}
         </span>
       )}

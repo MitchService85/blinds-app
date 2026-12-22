@@ -58,15 +58,22 @@ export function useKeyboardOpen(): boolean {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
+    let closing = 0;
     const onFocusIn = (e: FocusEvent) => {
-      if (isTextEntry(e.target)) setOpen(true);
+      if (!isTextEntry(e.target)) return;
+      window.clearTimeout(closing);
+      setOpen(true);
     };
     const onFocusOut = (e: FocusEvent) => {
       if (!isTextEntry(e.target)) return;
       // Tabbing straight from one field to the next keeps the keyboard up;
       // don't flash the bar in between.
       if (isTextEntry(e.relatedTarget)) return;
-      setOpen(false);
+      // A tap on a button blurs the field first and clicks a moment later. The
+      // bar coming back in between landed under the finger and took the click,
+      // so "Add unit" did nothing (tester, 2026-12-22). Let the click land.
+      window.clearTimeout(closing);
+      closing = window.setTimeout(() => setOpen(false), 100);
     };
     // The keyboard can close while the field keeps focus: iOS's own dismiss
     // key does exactly that. Focus alone then says "keyboard up" for as long
@@ -101,6 +108,7 @@ export function useKeyboardOpen(): boolean {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (isTextEntry(document.activeElement)) setOpen(true);
     return () => {
+      window.clearTimeout(closing);
       document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("focusout", onFocusOut);
       vv?.removeEventListener("resize", onViewport);

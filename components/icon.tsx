@@ -18,6 +18,8 @@ export type IconName =
   | "close"
   | "copy"
   | "help"
+  | "ruler"
+  | "file"
   | "lock";
 
 const PATHS: Record<IconName, React.ReactNode> = {
@@ -60,6 +62,13 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="m4.5 17.5 5-5 3.5 3.5 2.5-2.5 4.5 4.5" />
     </>
   ),
+  ruler: (
+    <>
+      <rect x="2.5" y="8" width="19" height="8" rx="1.5" />
+      <path d="M6.5 8v3M10 8v2M13.5 8v3M17 8v2" />
+    </>
+  ),
+  file: <path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" />,
   trash: (
     <>
       <path d="M4.5 7h15" />

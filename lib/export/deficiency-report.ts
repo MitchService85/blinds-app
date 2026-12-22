@@ -11,13 +11,13 @@
 import { floorToEighth, formatFraction } from "../fractions";
 import { inWalkOrder, isCrewIssue } from "../issues";
 import type { Deficiency, FixBatch, FixItem, Floor, Unit, WindowRecord } from "../types";
-import { windowTagLabel } from "./shared";
+import { isDrape, markedTag } from "../covering";
 
 export interface ReportInput {
   /** In the order they should be listed. */
-  floors: Pick<Floor, "id" | "label">[];
+  floors: (Pick<Floor, "id" | "label"> & { defaults?: Floor["defaults"] })[];
   units: Pick<Unit, "id" | "floor_id" | "number" | "sort_order" | "deleted">[];
-  windows: Pick<WindowRecord, "id" | "unit_id" | "tag_base" | "tag_index" | "widths" | "height" | "sort_order" | "deleted">[];
+  windows: Pick<WindowRecord, "id" | "unit_id" | "tag_base" | "tag_index" | "widths" | "height" | "height_right" | "portal_override" | "sort_order" | "deleted">[];
   deficiencies: Deficiency[];
   fixItems: Pick<FixItem, "deficiency_id" | "batch_id" | "status" | "fix_note" | "deleted">[];
   batches: Pick<FixBatch, "id" | "name">[];
@@ -59,9 +59,10 @@ export function reportDay(iso: string | null | undefined): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function sizeOf(w: Pick<WindowRecord, "widths" | "height">): string {
+function sizeOf(w: Pick<WindowRecord, "widths" | "height" | "height_right">, drape: boolean): string {
   const widths = w.widths.map((x) => formatFraction(floorToEighth(x))).join(" + ");
-  return `${widths} × ${formatFraction(floorToEighth(w.height))}`;
+  const right = drape && w.height_right ? ` / ${formatFraction(floorToEighth(w.height_right))}` : "";
+  return `${widths} × ${formatFraction(floorToEighth(w.height))}${right}`;
 }
 
 /**
@@ -105,8 +106,8 @@ export function buildReportRows(input: ReportInput): ReportRow[] {
         rows.push({
           floor: floor.label,
           unit: unit.number,
-          blind: !d.window_id ? "Whole unit" : live ? windowTagLabel(live) : "Removed blind",
-          size: live ? sizeOf(live) : "",
+          blind: !d.window_id ? "Whole unit" : live ? markedTag(live, floor.defaults) : "Removed blind",
+          size: live ? sizeOf(live, isDrape(live, floor.defaults)) : "",
           deficiency: d.note.trim(),
           cause: d.fault ? CAUSE_LABEL[d.fault] : "",
           recut: Boolean(d.recut),

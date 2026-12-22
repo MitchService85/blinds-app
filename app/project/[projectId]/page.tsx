@@ -40,7 +40,11 @@ interface FloorRow {
  * badge up.
  */
 function floorNote(floor: Floor): string {
-  return (floor.defaults?.extra_note ?? "").trim();
+  const d = floor.defaults;
+  return [d?.extra_note, d?.mixed ? d.drapery?.extra_note : ""]
+    .map((n) => (n ?? "").trim())
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Pure data load (no state writes) so both the mount effect and the
@@ -328,6 +332,7 @@ export default function ProjectPage() {
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
               placeholder="Level 5 or Batch 4"
+              aria-label="Floor name"
               autoFocus
               className="mb-3 min-h-11 w-full rounded-lg border border-neutral-300 px-3 font-medium dark:border-neutral-700 dark:bg-neutral-900"
             />
@@ -341,6 +346,11 @@ export default function ProjectPage() {
               <div className="mt-4">
                 <FloorDefaultsForm value={newDefaults} onChange={setNewDefaults} />
               </div>
+            )}
+            {(!newLabel.trim() || !newDefaults) && (
+              <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-300">
+                {newDefaults ? "Name the floor to add it." : newLabel.trim() ? "Pick what's on it." : "Name the floor and pick what's on it."}
+              </p>
             )}
             <div className="mt-3 flex gap-2">
               <button

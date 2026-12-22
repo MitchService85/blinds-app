@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { Deficiency, IssueFault } from "@/lib/types";
 import { fixedDate, isCrewIssue } from "@/lib/issues";
-import { QUICK_NOTES, hasQuickNote, suggestedFixNote, toggleQuickNote } from "@/lib/fixes";
+import { quickNotes, hasQuickNote, suggestedFixNote, toggleQuickNote } from "@/lib/fixes";
 import { Icon } from "@/components/icon";
 
 /**
@@ -91,10 +91,10 @@ function PmChip({ d }: { d: Pick<Deficiency, "raised_by"> }) {
 }
 
 /** One-tap "what was done" buttons, shared with deficiency batches. */
-function FixNoteChips({ note, onChange }: { note: string; onChange: (note: string) => void }) {
+function FixNoteChips({ note, drape, onChange }: { note: string; drape: boolean; onChange: (note: string) => void }) {
   return (
     <div className="flex flex-wrap gap-1.5">
-      {QUICK_NOTES.map((chip) => {
+      {quickNotes(drape).map((chip) => {
         const on = hasQuickNote(note, chip);
         return (
           <button
@@ -179,7 +179,7 @@ function ProblemFields({
             type="button"
             onClick={() => onChange({ fault })}
             aria-pressed={value.fault === fault}
-            className={`min-h-11 flex-1 text-xs font-medium ${
+            className={`min-h-11 flex-1 text-sm font-medium ${
               value.fault === fault
                 ? "bg-amber-700 text-white"
                 : "bg-white text-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
@@ -229,6 +229,8 @@ interface BlindIssuesProps {
   issues: Deficiency[];
   /** The blind they're on; null for the whole-unit list, which has no add form. */
   windowId: string | null;
+  /** It is a drape: different fixes, and the word. */
+  drape?: boolean;
   /** The one open panel on the screen (see IssuePanel). */
   panel: IssuePanel;
   onPanel: (panel: IssuePanel) => void;
@@ -247,6 +249,7 @@ interface BlindIssuesProps {
 /** One open deficiency, tapped: what's wrong as text, then the fix. */
 function OpenProblem({
   d,
+  drape,
   place,
   onEdit,
   onResolve,
@@ -254,6 +257,7 @@ function OpenProblem({
   onClose,
 }: {
   d: Deficiency;
+  drape: boolean;
   place: string | null;
   onEdit: BlindIssuesProps["onEdit"];
   onResolve: BlindIssuesProps["onResolve"];
@@ -264,7 +268,7 @@ function OpenProblem({
   // comes back as it was — starting from the suggestion instead had ✓ Mark
   // fixed quietly overwrite it. Otherwise the likely fix ("no deduction" ->
   // New blind installed), so most are one tap.
-  const [pending, setPending] = useState(() => d.fix_note?.trim() || suggestedFixNote(d.note));
+  const [pending, setPending] = useState(() => d.fix_note?.trim() || suggestedFixNote(d.note, drape));
   const [changing, setChanging] = useState(false);
   const markRef = useRef<HTMLButtonElement>(null);
   const crew = isCrewIssue(d);
@@ -295,7 +299,7 @@ function OpenProblem({
           <button
             type="button"
             onClick={() => onRemove(d.id)}
-            className="min-h-11 self-start rounded-lg border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
+            className="min-h-11 self-start rounded-lg border border-neutral-300 bg-white px-3 text-sm font-medium text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
           >
             Remove (entered by mistake)
           </button>
@@ -330,7 +334,7 @@ function OpenProblem({
             <button
               type="button"
               onClick={() => setChanging(true)}
-              className="min-h-11 shrink-0 rounded-lg border border-amber-300 bg-white px-3 text-xs font-medium text-amber-900 dark:border-amber-700 dark:bg-neutral-900 dark:text-amber-200"
+              className="min-h-11 shrink-0 rounded-lg border border-amber-300 bg-white px-3 text-sm font-medium text-amber-900 dark:border-amber-700 dark:bg-neutral-900 dark:text-amber-200"
             >
               Change
             </button>
@@ -339,7 +343,7 @@ function OpenProblem({
       )}
       <div className="flex flex-col gap-2">
         <div className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">What was done</div>
-        <FixNoteChips note={pending} onChange={setPending} />
+        <FixNoteChips drape={drape} note={pending} onChange={setPending} />
         <FixNoteInput value={pending} onChange={setPending} doneTarget={markRef} />
         <button
           ref={markRef}
@@ -358,12 +362,14 @@ function OpenProblem({
 /** One fixed deficiency, tapped: what was done, and "not fixed after all". */
 function FixedProblem({
   d,
+  drape,
   place,
   onReopen,
   onFixNote,
   onClose,
 }: {
   d: Deficiency;
+  drape: boolean;
   place: string | null;
   onReopen: BlindIssuesProps["onReopen"];
   onFixNote: BlindIssuesProps["onFixNote"];
@@ -387,7 +393,7 @@ function FixedProblem({
       </div>
       <div className="flex flex-col gap-2">
         <div className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">What was done</div>
-        <FixNoteChips note={d.fix_note ?? ""} onChange={(note) => onFixNote(d.id, note)} />
+        <FixNoteChips drape={drape} note={d.fix_note ?? ""} onChange={(note) => onFixNote(d.id, note)} />
         <FixNoteInput value={d.fix_note ?? ""} onChange={(note) => onFixNote(d.id, note)} doneTarget={closeRef} />
       </div>
       <button
@@ -403,12 +409,12 @@ function FixedProblem({
 }
 
 /** A new deficiency on this blind. */
-function AddProblem({ onAdd, onCancel }: { onAdd: (issue: NewIssue) => void; onCancel: () => void }) {
+function AddProblem({ drape, onAdd, onCancel }: { drape: boolean; onAdd: (issue: NewIssue) => void; onCancel: () => void }) {
   const [draft, setDraft] = useState<NewIssue>({ note: "", fault: null, recut: false });
   const addRef = useRef<HTMLButtonElement>(null);
   return (
     <div className="flex flex-col gap-2 rounded-lg border-2 border-amber-400 bg-amber-50 p-3 dark:border-amber-600 dark:bg-amber-950/40">
-      <div className="text-xs font-semibold text-amber-900 dark:text-amber-200">New deficiency on this blind</div>
+      <div className="text-xs font-semibold text-amber-900 dark:text-amber-200">New deficiency on this {drape ? "drape" : "blind"}</div>
       <ProblemFields
         value={draft}
         onChange={(patch) => setDraft((v) => ({ ...v, ...patch }))}
@@ -493,6 +499,7 @@ function ProblemRow({ d, place, onOpen }: { d: Deficiency; place: string | null;
 export function BlindIssues({
   issues,
   windowId,
+  drape = false,
   panel,
   onPanel,
   placeLabel,
@@ -533,6 +540,7 @@ export function BlindIssues({
           <FixedProblem
             key={d.id}
             d={d}
+            drape={drape}
             place={place}
             onFixNote={onFixNote}
             onClose={close}
@@ -547,6 +555,7 @@ export function BlindIssues({
           <OpenProblem
             key={d.id}
             d={d}
+            drape={drape}
             place={place}
             onEdit={onEdit}
             onClose={close}
@@ -559,7 +568,7 @@ export function BlindIssues({
       })}
       {windowId !== null &&
         (adding ? (
-          <AddProblem onAdd={(issue) => onAdd?.(issue)} onCancel={close} />
+          <AddProblem drape={drape} onAdd={(issue) => onAdd?.(issue)} onCancel={close} />
         ) : (
           // Neutral whatever the blind's state: the rows above carry the
           // status, this only ever adds one.

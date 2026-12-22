@@ -387,7 +387,7 @@ export default function PmPage() {
                         <TileIcon kind={kind} /> {TILE_TEXT[kind]}
                       </span>
                       {open > 0 && (
-                        <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold text-white">
+                        <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-700 px-1 text-[10px] font-semibold text-white">
                           {open}
                         </span>
                       )}
@@ -450,7 +450,7 @@ function TileIcon({ kind }: { kind: PmUnitKind }) {
 
 function blindName(d: Pick<PmDeficiency, "window_id">, labels?: Map<string, PmBlindLabel>): string {
   if (!d.window_id) return "Whole unit";
-  return labels?.get(d.window_id)?.name ?? "A blind";
+  return labels?.get(d.window_id)?.name ?? "One window";
 }
 
 function LoadingSkeleton({ slow }: { slow: boolean }) {
@@ -607,7 +607,7 @@ function UnitPanel({
           {unit.windows.length > 0 && (
             <>
               <p className="mb-2 text-xs text-neutral-500">
-                Pick the blind if you know it — or leave &lsquo;Whole unit&rsquo; and say where.
+                Pick the window if you know it — or leave &lsquo;Whole unit&rsquo; and say where.
               </p>
               <div className="mb-2 flex flex-wrap gap-1.5">
                 <BlindChip selected={windowId === null} onClick={() => setWindowId(null)} name="Whole unit" code="" />
@@ -638,7 +638,7 @@ function UnitPanel({
             placeholder={
               kind === "locked"
                 ? "e.g. the unit is open now, or the super has a key"
-                : "e.g. bottom rail scratched, chain missing, blind hangs crooked"
+                : "e.g. bottom rail scratched, chain missing, drape hangs crooked"
             }
             className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
           />

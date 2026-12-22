@@ -120,6 +120,7 @@ function DraperyFields({ value, onChange }: { value: DraperySettings; onChange: 
         <textarea
           value={value.extra_note}
           onChange={(e) => onChange({ ...value, extra_note: e.target.value })}
+          aria-label="Extra note, applied to every drape"
           rows={2}
           className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
         />
@@ -268,6 +269,7 @@ function BlindFields({ value, onChange }: FloorDefaultsFormProps) {
         <input
           type="text"
           value={value.chain_type ?? ""}
+          aria-label="Chain type"
           onChange={(e) => patch({ chain_type: e.target.value })}
           placeholder="e.g. Metal"
           className="min-h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm dark:border-neutral-700 dark:bg-neutral-900"
@@ -279,21 +281,22 @@ function BlindFields({ value, onChange }: FloorDefaultsFormProps) {
         <textarea
           value={value.extra_note}
           onChange={(e) => patch({ extra_note: e.target.value })}
+          aria-label="Extra note, applied to every blind"
           placeholder="e.g. DRILL HOLES IN FASCIA"
           rows={2}
           className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
         />
       </div>
 
-      <div>
-        <div className="mb-1 text-sm text-neutral-500">D value</div>
+      <label className="block">
+        <div className="mb-1 text-sm text-neutral-500">Deduct amount (inches)</div>
         <input
           type="text"
           value={value.d_value}
           onChange={(e) => patch({ d_value: e.target.value })}
           className="min-h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm dark:border-neutral-700 dark:bg-neutral-900"
         />
-      </div>
+      </label>
 
       <details className="rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
         <summary className="cursor-pointer text-sm text-neutral-500">
@@ -306,6 +309,7 @@ function BlindFields({ value, onChange }: FloorDefaultsFormProps) {
               <input
                 type="text"
                 value={codes[key]}
+                aria-label={`Fabric code, ${COLOR_LABELS[key]}`}
                 onChange={(e) => patchColor(key, e.target.value)}
                 className="min-h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm dark:border-neutral-700 dark:bg-neutral-900"
               />

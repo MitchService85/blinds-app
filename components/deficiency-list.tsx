@@ -84,7 +84,7 @@ export function DeficiencyList({ items, windowLabel, unitNumber, onResolve, onRe
               <button
                 type="button"
                 onClick={() => onReopen(d.id)}
-                className="min-h-11 shrink-0 rounded-lg bg-neutral-200 px-3 text-xs font-medium dark:bg-neutral-700"
+                className="min-h-11 shrink-0 rounded-lg bg-neutral-200 px-3 text-sm font-medium dark:bg-neutral-700"
               >
                 Not fixed after all
               </button>

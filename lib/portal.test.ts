@@ -147,3 +147,28 @@ describe("helpers", () => {
     expect(ROLLER_FABRICS).toContain("Beaumont | Flax");
   });
 });
+
+describe("what the portal must not get wrong", () => {
+  const only = (d: FloorDefaults, w: WindowRecord) => buildPortalItems(d, [unit], [w]);
+  const text = (i: { fields: { label: string; value: string }[]; warnings: string[] }) =>
+    [...i.fields.map((f) => `${f.label}: ${f.value}`), ...i.warnings].join("\n");
+
+  it("deducts only the outer sides of a bay", () => {
+    const bay = only(defaults, win("LR", 0, 0, 90 * 16, { widths: [320, 640, 320], deduct: "D" })).map(text);
+    expect(bay).toHaveLength(3);
+    expect(bay[0]).toMatch(/1\/2.*left/i);
+    expect(bay[1]).not.toMatch(/deduct/i);
+    expect(bay[2]).toMatch(/1\/2.*right/i);
+  });
+
+  it("carries reverse roll", () => {
+    expect(text(only({ ...defaults, roll: true }, win("LR", 0, 640, 1440))[0])).toMatch(/reverse roll/i);
+    expect(text(only(defaults, win("LR", 0, 640, 1440))[0])).not.toMatch(/reverse roll/i);
+  });
+
+  it("leaves a missing size blank and says so", () => {
+    const [i] = only(defaults, win("LR", 0, 0, 1440));
+    expect(i.warnings.join()).toMatch(/no width/i);
+    expect(field(i, "Width") ?? "").toBe("");
+  });
+});

@@ -144,7 +144,7 @@ export default function CompanyPage() {
           <h1 className="text-xl font-semibold">Settings</h1>
         </header>
         <p className="text-sm text-neutral-500">
-          No company on this device yet. Sign in to sync and it will appear here.
+          Sign in to set your company and rates. They come from your account.
         </p>
         <AccountCard />
         <BuildStamp />
@@ -161,7 +161,7 @@ export default function CompanyPage() {
           <div className="text-sm text-neutral-500">{company.name || "Your company"}</div>
         </div>
         {savedFlash && (
-          <span className="shrink-0 text-xs text-emerald-600 dark:text-emerald-400">✓ saved</span>
+          <span className="shrink-0 text-xs text-emerald-700 dark:text-emerald-400">✓ saved</span>
         )}
       </header>
 

@@ -20,7 +20,7 @@ const isNumeric = (u: Pick<Unit, "number">) => /^\d+$/.test(u.number.trim());
  * A floor is numbered if MOST of it is, and the few that aren't go last in
  * the order they were added rather than dragging the rest with them.
  */
-export function sortUnitsForDisplay(units: Unit[]): Unit[] {
+export function sortUnitsForDisplay<T extends Pick<Unit, "number" | "sort_order">>(units: T[]): T[] {
   const sorted = [...units];
   const numericCount = units.filter(isNumeric).length;
   const mostlyNumbered = numericCount * 2 > units.length;

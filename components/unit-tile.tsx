@@ -122,7 +122,7 @@ export function UnitTile({
             whole grid taller; the full list is the title. */}
         {state !== "na" && rooms.length > 0 && (
           <span
-            className="flex w-full items-baseline justify-center gap-1 text-[10px] leading-tight font-medium opacity-90"
+            className="flex w-full items-baseline justify-center gap-1 text-[10px] leading-tight font-medium"
             title={rooms.join(" · ")}
           >
             <span className="truncate">{rooms.slice(0, MAX_ROOMS_ON_TILE).join(" ")}</span>
@@ -131,7 +131,7 @@ export function UnitTile({
             )}
           </span>
         )}
-        <span className="text-[11px] opacity-80">
+        <span className="text-[11px]">
           {state === "na"
             ? "N/A"
             : covers.blinds + covers.drapes > 0
@@ -160,7 +160,7 @@ export function UnitTile({
               title="Why this is flagged"
               // The dot stays 20px; the pseudo-element gives it a finger-sized
               // target, since a 20px badge on a glove is a miss.
-              className="pointer-events-auto relative flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-white after:absolute after:-inset-2 after:content-['']"
+              className="pointer-events-auto relative flex h-5 w-5 items-center justify-center rounded-full bg-amber-700 text-white after:absolute after:-inset-2 after:content-['']"
             >
               <Icon name="alert" size={12} />
             </button>
@@ -185,6 +185,7 @@ export function UnitTile({
           else openMenu();
         }}
         aria-label={`Unit ${unit.number} actions`}
+        aria-expanded={menuOpen}
         className="absolute -right-2 -top-2 flex h-11 w-11 items-start justify-end"
       >
         {/* A 44px target; the dot stays the size it was, in the corner. */}

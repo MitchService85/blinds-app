@@ -1093,7 +1093,7 @@ export async function setFixStatus(item: FixItem, status: FixItem["status"]): Pr
 export async function loadFixGather(
   projectId: string,
   floorIds?: string[]
-): Promise<Array<{ floor: Floor; gather: { id: string; units: Array<{ unit: Unit; windows: WindowRecord[]; deficiencies: Deficiency[] }> } }>> {
+): Promise<Array<{ floor: Floor; gather: { id: string; defaults: Floor["defaults"]; units: Array<{ unit: Unit; windows: WindowRecord[]; deficiencies: Deficiency[] }> } }>> {
   await adoptLegacyIssues().catch(() => 0);
   const defs = await listDeficiencies(projectId);
   const floors = (await listFloors(projectId)).filter((f) => !floorIds || floorIds.includes(f.id));
@@ -1103,7 +1103,7 @@ export async function loadFixGather(
     for (const unit of await listUnits(floor.id)) {
       units.push({ unit, windows: await listWindows(unit.id), deficiencies: defs.filter((d) => d.unit_id === unit.id) });
     }
-    out.push({ floor, gather: { id: floor.id, units } });
+    out.push({ floor, gather: { id: floor.id, defaults: floor.defaults, units } });
   }
   return out;
 }

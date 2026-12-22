@@ -76,7 +76,7 @@ export function JobCard({
             <div className="font-semibold">{project.name}</div>
             <div className="text-sm text-neutral-500">{project.address}</div>
           </div>
-          <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs capitalize text-neutral-500 dark:bg-neutral-800">
+          <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs capitalize text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
             {project.building_type}
           </span>
         </div>
@@ -121,7 +121,7 @@ export function JobCard({
             <div key={f.id} className="flex flex-col gap-0.5">
               <Link
                 href={`/project/${project.id}/floor/${f.id}`}
-                className="flex min-h-11 items-center rounded-full border border-neutral-200 px-3 py-1.5 text-xs font-medium active:bg-neutral-100 dark:border-neutral-700 dark:active:bg-neutral-800"
+                className="flex min-h-11 items-center rounded-full border border-neutral-200 px-3 py-1.5 text-sm font-medium active:bg-neutral-100 dark:border-neutral-700 dark:active:bg-neutral-800"
               >
                 {f.label} {f.total > 0 && f.done === f.total ? "✓" : `${f.done}/${f.total}`}
                 <span className="ml-1 text-neutral-500">

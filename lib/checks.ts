@@ -39,6 +39,8 @@ export interface MeasurementWarning {
   /** Room tag as displayed, e.g. "BR", "LR2" */
   tag: string;
   message: string;
+  /** A size or a drape's stack is blank, so there is nothing to call right. */
+  missing?: true;
 }
 
 function tagLabel(w: WindowRecord): string {
@@ -59,12 +61,31 @@ export function checkUnitWindows(
   const warnings: MeasurementWarning[] = [];
   for (const w of windows) {
     if (w.deleted) continue;
+    // Before the ack: "Looks right" is about a number, and there isn't one.
+    const drape = isDrape(w, defaults);
+    const missing = [
+      w.widths.length === 0 || w.widths.some((x) => x <= 0) ? "width" : "",
+      w.height <= 0 ? "height" : "",
+    ].filter(Boolean);
+    const noStack = drape && !w.portal_override?.stacking && !defaults?.portal?.stacking;
+    if (missing.length > 0 || noStack) {
+      warnings.push({
+        window_id: w.id,
+        unit_number: unit.number,
+        tag: tagLabel(w),
+        message:
+          missing.length > 0
+            ? `no ${missing.join(" or ")} entered. Measure it or delete it`
+            : "no stack picked. Edit it: Left, Split or Right",
+        missing: true,
+      });
+      continue;
+    }
     // Dismissed by hand after a look on site. Side panels genuinely differ on
     // plenty of real bays, so the tech gets to close the loop.
     if (w.checks_ack) continue;
     // One drape covers a wall, so it runs far wider than any blind (Arbour's
     // lobby is 154"). Chains and bays don't apply to it either.
-    const drape = isDrape(w, defaults);
     const maxWidth = drape ? MAX_PLAUSIBLE_DRAPE_WIDTH : MAX_PLAUSIBLE_WIDTH;
     const maxHeight = drape ? MAX_PLAUSIBLE_DRAPE_HEIGHT : MAX_PLAUSIBLE_HEIGHT;
 
@@ -74,7 +95,7 @@ export function checkUnitWindows(
           window_id: w.id,
           unit_number: unit.number,
           tag: tagLabel(w),
-          message: `width ${formatFraction(width)}" looks off — check for a missed digit`,
+          message: `width ${formatFraction(width)}" looks off, check for a missed digit`,
         });
       }
     }
@@ -86,7 +107,7 @@ export function checkUnitWindows(
         window_id: w.id,
         unit_number: unit.number,
         tag: tagLabel(w),
-        message: `height ${formatFraction(w.height)}" looks off — check for an extra digit`,
+        message: `height ${formatFraction(w.height)}" looks off, check for ${w.height > maxHeight ? "an extra" : "a missed"} digit`,
       });
     }
 

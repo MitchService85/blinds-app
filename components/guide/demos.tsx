@@ -12,6 +12,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/icon";
+import { DrapeForm, type DrapeField, type DrapeValues } from "@/components/drape-form";
 import { Keypad, usePrecision } from "@/components/keypad";
 import { JobCard, type FloorProgress } from "@/components/job-card";
 import {
@@ -250,7 +251,7 @@ export function MeasureDemo({ onDone }: DemoProps) {
           phone, so you met the keypad before you knew what to type. */}
       <ul className="mb-3 flex flex-col gap-1 text-sm">
         {tick(okTag, "Pick the room: BR (bedroom)")}
-        {tick(okWidth, "Width 35 ½ — tap 3, 5, then ½")}
+        {tick(okWidth, "Width 35 ½: tap 3, 5, then ½")}
         {tick(okHeight, "Tap Height, then 6, 0")}
       </ul>
       <div className="mb-3 flex flex-wrap gap-2">
@@ -297,8 +298,8 @@ export function MeasureDemo({ onDone }: DemoProps) {
       />
       <Prompt done={done}>
         {done
-          ? "BR · 35 ½ × 60 — saved the moment you tapped it. In the app, Save · next window just moves you on to the next one."
-          : "Enter a bedroom window, 35 ½ wide by 60 high. The fraction row is underneath the numbers."}
+          ? "BR · 35 ½ × 60, saved the moment you tapped it. In the app, the Save button just moves you on to the next window."
+          : "Enter a bedroom window, 35 ½ wide by 60 high. The fractions are next to the numbers."}
       </Prompt>
     </>
   );
@@ -352,6 +353,46 @@ export function BayDemo({ onDone }: DemoProps) {
 }
 
 // ---------------------------------------------------------------------------
+// Drapes: the real drape form, sizes filled in, stack left to pick
+// ---------------------------------------------------------------------------
+
+export function DrapeDemo({ onDone }: DemoProps) {
+  const [values, setValues] = useState<DrapeValues>({
+    width: 144 * 16 + 12,
+    height: 117 * 16,
+    height_right: 116 * 16 + 8,
+    stacking: null,
+    note: "",
+  });
+  const [field, setField] = useState<DrapeField>("width");
+  const done = values.stacking === "CENTRE SPLIT";
+  return (
+    <>
+      <div className="flex flex-col gap-3">
+        <DrapeForm
+          values={values}
+          field={field}
+          carried={{ height: false, height_right: false }}
+          draftSeq={0}
+          onField={setField}
+          onChange={(patch) => {
+            setValues((v) => ({ ...v, ...patch }));
+            if (patch.stacking === "CENTRE SPLIT") onDone();
+          }}
+        />
+      </div>
+      <Prompt done={done}>
+        {done
+          ? "Stack is where the drape sits when it's open. Drapes go on the Elite portal sheet, not the factory measure sheet."
+          : field === "stack"
+            ? "This one opens from the middle. Tap Split."
+            : "Tap Stack, then Split."}
+      </Prompt>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // 5. Measurement checks — the orange dot explains itself; Looks right clears it
 // ---------------------------------------------------------------------------
 
@@ -395,7 +436,7 @@ export function WarningDemo({ onDone }: DemoProps) {
             type="button"
             aria-label="What to check on unit 702"
             onClick={() => setWhy(true)}
-            className="absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-white after:absolute after:-inset-2 after:content-['']"
+            className="absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-amber-700 text-white after:absolute after:-inset-2 after:content-['']"
           >
             <Icon name="alert" size={12} />
           </button>
@@ -431,7 +472,7 @@ export function WarningDemo({ onDone }: DemoProps) {
                     setChecked(true);
                     onDone();
                   }}
-                  className="min-h-11 shrink-0 rounded-lg border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-800 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
+                  className="min-h-11 shrink-0 rounded-lg border border-neutral-300 bg-white px-3 text-sm font-medium text-neutral-800 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
                 >
                   Looks right
                 </button>
@@ -482,7 +523,7 @@ export function ExportDemo({ onDone }: DemoProps) {
         <section className="rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
           <h3 className="font-semibold">Deficiency list</h3>
           <p className="mb-2 mt-0.5 text-xs text-neutral-500">
-            <b>Open deficiencies only</b> — not a measure sheet.
+            <b>Open deficiencies only</b>, not a measure sheet.
           </p>
           <button
             type="button"
@@ -495,9 +536,9 @@ export function ExportDemo({ onDone }: DemoProps) {
       </div>
       <Prompt done={picked === "sheet"}>
         {picked === "sheet"
-          ? "That's the one. Your phone's share sheet sends it — email, Drive, AirDrop. It works with no signal: the file is made on the phone."
+          ? "That's the one, for blinds. Your phone's share sheet sends it: email, Drive, AirDrop. It works with no signal: the file is made on the phone."
           : picked === "deficiency"
-            ? "Not for the factory — that's the punch list for the PM, and it only lists blinds with a deficiency, so tag numbers skip. The factory needs the blue one."
+            ? "Not for the factory. That's the punch list for the PM, and it only lists what has a deficiency, so tag numbers skip. The factory needs Export measure sheet."
             : "A floor is measured. Which file does the factory need?"}
       </Prompt>
     </>

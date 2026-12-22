@@ -1,60 +1,46 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
 import { Icon } from "@/components/icon";
+import { Sheet } from "@/components/sheet";
 import { WELCOME_DISMISSED_KEY } from "@/lib/guide";
 import { writePref } from "@/lib/local-pref";
-
-const subscribeNever = () => () => {};
-const getBody = () => document.body;
-const getNoBody = () => null;
 
 /**
  * First-run welcome: what the app is for, in three lines, and the way into
  * the tour (2026-10-08: "for a new user, a popup appears with a button to the
  * guide"). Shown by the dashboard only on a phone that holds nothing but the
  * sample job, and only until it is answered once, by any button.
- *
- * Portalled into <body>, out of the page: a full-screen overlay nested in
- * <main> is exactly the kind of fixed element WebKit has mis-anchored here
- * before (see components/viewport-layer.tsx).
  */
 export function WelcomeSheet({ onClose }: { onClose: () => void }) {
-  const host = useSyncExternalStore(subscribeNever, getBody, getNoBody);
-  if (!host) return null;
-
   const dismiss = () => {
     writePref(WELCOME_DISMISSED_KEY, "1");
     onClose();
   };
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="welcome-title"
-        className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-2xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl dark:bg-neutral-900"
-      >
+  return (
+    <Sheet
+      labelledBy="welcome-title"
+      onClose={dismiss}
+      className="max-w-md gap-4 rounded-2xl bg-white p-5 dark:bg-neutral-900"
+    >
         <div>
           <h2 id="welcome-title" className="text-2xl font-semibold">
             Welcome to Measure
           </h2>
-          <p className="mt-1 text-sm text-neutral-500">Blinds, from the first measurement to the last install.</p>
+          <p className="mt-1 text-sm text-neutral-500">Blinds and drapes, from the first measurement to the last install.</p>
         </div>
         <ul className="flex flex-col gap-3 text-base">
           <li className="flex items-start gap-3">
-            <span aria-hidden className="text-xl">📏</span>
-            <span>Measure every window on your phone — it works with no signal.</span>
+            <Icon name="ruler" size={22} className="mt-0.5 shrink-0 text-blue-600" />
+            <span>Measure every window on your phone. It works with no signal.</span>
           </li>
           <li className="flex items-start gap-3">
-            <span aria-hidden className="text-xl">📄</span>
+            <Icon name="file" size={22} className="mt-0.5 shrink-0 text-blue-600" />
             <span>Send the factory its spreadsheet straight from the floor.</span>
           </li>
           <li className="flex items-start gap-3">
-            <span aria-hidden className="text-xl">✅</span>
+            <Icon name="check-circle" size={22} className="mt-0.5 shrink-0 text-blue-600" />
             <span>Track installs unit by unit, with the whole crew.</span>
           </li>
         </ul>
@@ -83,8 +69,6 @@ export function WelcomeSheet({ onClose }: { onClose: () => void }) {
             The guide is always one tap away: <b>Guide</b>, at the top of the home screen.
           </span>
         </p>
-      </div>
-    </div>,
-    host
+    </Sheet>
   );
 }

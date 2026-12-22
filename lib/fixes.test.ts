@@ -159,10 +159,14 @@ describe("suggestedFixNote", () => {
     expect(suggestedFixNote("Missing pull tabs")).toBe("Pull tabs added");
     expect(suggestedFixNote("Bedroom blind rubbing")).toBe("");
   });
+
+  it("never tells anyone a new blind went up on a drape", () => {
+    expect(suggestedFixNote("Right side no deduction", true)).not.toMatch(/blind/i);
+  });
 });
 
 describe("the guessed note", () => {
-  const item = { problem: "Bottom rail rubbing, needs shim", fix_note: "", status: "open" as const };
+  const item = { blind_label: "LR1", problem: "Bottom rail rubbing, needs shim", fix_note: "", status: "open" as const };
 
   it("✓ Fixed on an empty note fills in the guess, and says so", () => {
     const note = noteForStatus(item, "fixed");
@@ -170,7 +174,7 @@ describe("the guessed note", () => {
     expect(isGuessedNote({ ...item, fix_note: note })).toBe(true);
     // Once anything is added it is the crew's note, not a guess.
     expect(isGuessedNote({ ...item, fix_note: "Shimmed, Adjusted" })).toBe(false);
-    expect(isGuessedNote({ problem: "Bedroom blind rubbing", fix_note: "" })).toBe(false);
+    expect(isGuessedNote({ blind_label: "BR1", problem: "Bedroom blind rubbing", fix_note: "" })).toBe(false);
   });
 
   it("keeps what was typed", () => {

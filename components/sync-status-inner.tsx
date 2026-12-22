@@ -1,5 +1,6 @@
 "use client";
 
+import { Sheet } from "@/components/sheet";
 import { useState } from "react";
 import { useSyncStatus } from "@/lib/sync";
 import { signOutWarning } from "./account-card-inner";
@@ -72,22 +73,15 @@ export function SyncStatusInner() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex min-h-11 items-center whitespace-nowrap rounded-full border border-neutral-300 px-3 text-xs text-neutral-600 dark:border-neutral-700 dark:text-neutral-300"
+        className="flex min-h-11 items-center whitespace-nowrap rounded-full border border-neutral-300 px-3 text-sm text-neutral-600 dark:border-neutral-700 dark:text-neutral-300"
       >
         {label}
       </button>
 
       {open && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4"
-          onClick={(e) => {
-            // A tap on the dimmed page closes it, as every other sheet does.
-            if (e.target === e.currentTarget) setOpen(false);
-          }}
-        >
-          <div className="w-full max-w-sm rounded-2xl bg-white p-4 dark:bg-neutral-900">
+        <Sheet labelledBy="sync-title" onClose={() => setOpen(false)}>
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-semibold">
+              <h2 id="sync-title" className="text-base font-semibold">
                 {status.signedIn ? "Sync" : "Sign in to sync"}
               </h2>
               <button
@@ -155,6 +149,7 @@ export function SyncStatusInner() {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  aria-label="Email"
                   placeholder="you@example.com"
                   className="mb-2 min-h-12 w-full rounded-lg border border-neutral-300 px-3 dark:border-neutral-700 dark:bg-neutral-900"
                 />
@@ -170,13 +165,14 @@ export function SyncStatusInner() {
                       autoFocus
                       value={code}
                       onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                      aria-label="Code from the email"
                       placeholder="Code"
                       className="mb-2 min-h-14 w-full rounded-lg border border-neutral-300 px-3 text-center text-2xl tracking-[0.3em] tabular-nums dark:border-neutral-700 dark:bg-neutral-900"
                     />
                   </>
                 )}
                 {message && (
-                  <p className="mb-2 text-sm text-neutral-600 dark:text-neutral-300">{message}</p>
+                  <p role="alert" className="mb-2 text-sm text-neutral-600 dark:text-neutral-300">{message}</p>
                 )}
                 <button
                   type="button"
@@ -190,15 +186,14 @@ export function SyncStatusInner() {
                   <button
                     type="button"
                     onClick={sendCode}
-                    className="mt-2 min-h-10 w-full text-xs text-neutral-500"
+                    className="mt-2 min-h-11 w-full text-sm text-neutral-500"
                   >
                     Send a new code
                   </button>
                 )}
               </>
             )}
-          </div>
-        </div>
+        </Sheet>
       )}
     </>
   );

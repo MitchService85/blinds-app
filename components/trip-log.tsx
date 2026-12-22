@@ -160,7 +160,7 @@ export function TripLog({
               type="button"
               onClick={() => void handleToggleBillable(trip)}
               aria-pressed={trip.billable}
-              className={`min-h-11 shrink-0 rounded-lg px-3 text-xs font-medium ${
+              className={`min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium ${
                 trip.billable
                   ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
                   : "bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"

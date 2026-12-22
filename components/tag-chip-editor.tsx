@@ -31,14 +31,14 @@ export function TagChipEditor({ chips, onChange }: TagChipEditorProps) {
         {chips.map((chip) => (
           <span
             key={chip}
-            className="flex items-center gap-1 rounded-full bg-neutral-100 py-1.5 pl-3 pr-1.5 text-sm dark:bg-neutral-800"
+            className="flex items-center gap-1 rounded-full bg-neutral-100 pl-3 text-sm dark:bg-neutral-800"
           >
             {chip}
             <button
               type="button"
               onClick={() => removeChip(chip)}
               aria-label={`Remove ${chip}`}
-              className="flex min-h-8 min-w-8 items-center justify-center text-base text-neutral-500 active:text-neutral-700 dark:active:text-neutral-200"
+              className="flex min-h-11 min-w-11 items-center justify-center text-base text-neutral-500 active:text-neutral-700 dark:active:text-neutral-200"
             >
               ×
             </button>

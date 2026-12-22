@@ -1,7 +1,7 @@
 // Blinds or drapes: which one a floor is, which one a window is, and which of
 // the floor's settings apply to it. The two are measured and ordered
 // differently, so every screen asks here instead of guessing.
-import { windowBlindCount } from "./export/shared";
+import { windowBlindCount, windowTagLabel } from "./export/shared";
 import type { DraperySettings, FloorDefaults, PortalSpec, WindowRecord } from "./types";
 
 export type FloorKind = "blinds" | "drapery" | "both";
@@ -25,6 +25,25 @@ export function blankFloorDefaults(): FloorDefaults {
 export function floorKind(d?: Pick<FloorDefaults, "portal" | "mixed">): FloorKind {
   if (d?.mixed) return "both";
   return d?.portal?.product === "drapery" ? "drapery" : "blinds";
+}
+
+/**
+ * Fabric keys leave out the floor's own product (see fabricKey in portal.ts),
+ * so changing that product has to re-key them or the fabrics read as unset.
+ */
+function setProduct(d: FloorDefaults, product: Product): FloorDefaults["portal"] {
+  const old = d.portal?.product ?? "roller";
+  const fabrics = d.portal?.fabrics;
+  if (old === product || !fabrics) return { ...d.portal, product };
+  return {
+    ...d.portal,
+    product,
+    fabrics: Object.fromEntries(
+      Object.entries(fabrics).map(([k, v]) =>
+        k.startsWith(`${product}:`) ? [k.slice(product.length + 1), v] : [`${old}:${k}`, v]
+      )
+    ),
+  };
 }
 
 /**
@@ -57,7 +76,7 @@ export function setFloorKind(d: FloorDefaults, kind: FloorKind): FloorDefaults {
     ...d,
     ...own,
     mixed: false,
-    portal: { ...d.portal, product: kind === "drapery" ? "drapery" : "roller" },
+    portal: setProduct(d, kind === "drapery" ? "drapery" : "roller"),
   };
 }
 
@@ -108,4 +127,14 @@ export function coverLabel({ blinds, drapes }: CoverCount, kind: FloorKind = "bl
   const say = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   if (blinds === 0 && drapes === 0) return say(0, kind === "drapery" ? "drape" : "blind");
   return [blinds > 0 && say(blinds, "blind"), drapes > 0 && say(drapes, "drape")].filter(Boolean).join(" · ");
+}
+
+/** On a list or file that also holds blinds, a drape says so: "LR2 (drape)". */
+export const DRAPE_MARK = " (drape)";
+
+export function markedTag(
+  w: Pick<WindowRecord, "tag_base" | "tag_index" | "portal_override">,
+  d?: Pick<FloorDefaults, "portal">
+): string {
+  return windowTagLabel(w) + (isDrape(w, d) ? DRAPE_MARK : "");
 }

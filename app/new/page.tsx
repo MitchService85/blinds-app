@@ -108,6 +108,7 @@ export default function NewJobPage() {
         <div>
           <label className="mb-1 block text-sm text-neutral-500">Name</label>
           <input
+            aria-label="Job name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Lakeside Towers, Phase 2"
@@ -117,6 +118,7 @@ export default function NewJobPage() {
         <div>
           <label className="mb-1 block text-sm text-neutral-500">Address</label>
           <input
+            aria-label="Address"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="100 Main St, Toronto"
@@ -151,7 +153,7 @@ export default function NewJobPage() {
           <div>
             <div className="mb-1 flex items-center justify-between">
               <span className="text-sm text-neutral-500">Room tags</span>
-              <button type="button" onClick={() => setEditingTags(false)} className="min-h-9 px-2 text-sm text-blue-600">
+              <button type="button" onClick={() => setEditingTags(false)} className="min-h-11 px-2 text-sm text-blue-600">
                 Done
               </button>
             </div>
@@ -182,7 +184,7 @@ export default function NewJobPage() {
           <button
             type="button"
             onClick={addFloor}
-            className="min-h-9 rounded-lg bg-neutral-100 px-3 text-sm font-medium dark:bg-neutral-800"
+            className="min-h-11 rounded-lg bg-neutral-100 px-3 text-sm font-medium dark:bg-neutral-800"
           >
             + Add floor
           </button>
@@ -192,6 +194,7 @@ export default function NewJobPage() {
           <div key={f.key} className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
             <div className="mb-3 flex items-center gap-2">
               <input
+                aria-label={`Floor ${i + 1} name`}
                 value={f.label}
                 onChange={(e) => updateFloor(f.key, { label: e.target.value })}
                 placeholder={`Level 4 or Batch ${i + 1}`}
@@ -252,6 +255,11 @@ export default function NewJobPage() {
       </div>
 
       <BottomBar>
+        {!canSave && (
+          <p className="w-full text-center text-sm text-neutral-600 dark:text-neutral-300">
+            Name the job, then name each floor and pick what&apos;s on it.
+          </p>
+        )}
         <button
           type="button"
           onClick={handleSave}

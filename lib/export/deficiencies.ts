@@ -9,6 +9,7 @@
 // "left side no deduct, right side shim and 1/4 deduct" against the whole bay;
 // this splits that sentence onto the two outer panels.
 import { formatFraction } from "../fractions";
+import { DRAPE_MARK } from "../covering";
 import { panelDeduct, windowTagLabel } from "./shared";
 import type { Deduct, IssueFault } from "../types";
 
@@ -17,6 +18,9 @@ export interface DeficiencyWindow {
   tag_index: number;
   widths: number[];
   height: number;
+  /** A drape's right-hand drop, when it was taped at both ends. */
+  height_right?: number | null;
+  drape?: boolean;
   deduct: Deduct;
   issue_note: string;
   issue_fault: IssueFault;
@@ -151,11 +155,11 @@ export function buildDeficiencyRows(floors: DeficiencyFloor[]): DeficiencyRow[] 
           rows.push({
             floor: floor.label,
             unit: unit.number,
-            blind: windowTagLabel(w),
+            blind: windowTagLabel(w) + (w.drape ? DRAPE_MARK : ""),
             panel: n > 1 ? `${i + 1} of ${n}${assumed && byPanel.size === n ? "" : side}` : "single",
             width: formatFraction(w.widths[i]),
-            height: formatFraction(w.height),
-            deduct_ordered: panelDeduct(w.deduct, i, n) ?? "",
+            height: formatFraction(w.height) + (w.drape && w.height_right ? ` / ${formatFraction(w.height_right)}` : ""),
+            deduct_ordered: (w.drape ? null : panelDeduct(w.deduct, i, n)) ?? "",
             correction,
             fault: w.issue_fault ?? "",
             recut: w.issue_recut,

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import Link from "next/link";
 import type { FloorDefaults, Deficiency, Unit, WindowRecord } from "@/lib/types";
 import { Icon } from "@/components/icon";
+import { Sheet } from "@/components/sheet";
 import { blockedOf, installOf, lockedOf } from "./status";
 import { countCovers, coverLabel } from "@/lib/covering";
 import { windowTagLabel } from "@/lib/export/shared";
@@ -85,29 +85,6 @@ export function InstallActionSheet({
   onEditNote,
   onClose,
 }: InstallActionSheetProps) {
-  // Escape closes it too (keyboard on an iPad, desktop testing).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  // A real modal: the page behind stays put, focus starts inside the sheet
-  // and goes back to the tile that opened it.
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const isOpen = unit !== null && unit !== undefined;
-  useEffect(() => {
-    if (!isOpen) return;
-    const opener = document.activeElement as HTMLElement | null;
-    const before = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeRef.current?.focus({ preventScroll: true });
-    return () => {
-      document.body.style.overflow = before;
-      opener?.focus?.({ preventScroll: true });
-    };
-  }, [isOpen]);
-
   if (!unit) return null;
 
   const install = installOf(unit);
@@ -137,17 +114,11 @@ export function InstallActionSheet({
   const note = unit.note.trim();
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
-      onClick={onClose}
+    <Sheet
+      labelledBy="install-sheet-title"
+      onClose={onClose}
+      className="block! max-w-sm rounded-2xl bg-white p-4 dark:bg-neutral-900"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="install-sheet-title"
-        className="max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto overscroll-contain rounded-xl bg-white p-4 dark:bg-neutral-900"
-        onClick={(e) => e.stopPropagation()}
-      >
         <div className="-mt-1 -mr-2 mb-2 flex items-center gap-2">
           <span id="install-sheet-title" className="text-base font-semibold">
             Unit {unit.number}
@@ -160,7 +131,6 @@ export function InstallActionSheet({
           )}
           <button
             type="button"
-            ref={closeRef}
             onClick={onClose}
             aria-label="Close"
             className="ml-auto flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-neutral-500 active:bg-neutral-100 dark:active:bg-neutral-800"
@@ -209,7 +179,7 @@ export function InstallActionSheet({
 
         {blocked && open.length === 0 && !note && (
           <div className="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
-            Nothing recorded yet. Open unit to add a note or a deficiency on a blind.
+            Nothing recorded yet. Open unit to add a note or a deficiency.
           </div>
         )}
 
@@ -307,7 +277,6 @@ export function InstallActionSheet({
             ))}
           </ul>
         )}
-      </div>
-    </div>
+    </Sheet>
   );
 }

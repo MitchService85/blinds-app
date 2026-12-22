@@ -5,6 +5,7 @@ import { listExports } from "@/lib/db";
 import { deliverFile } from "@/lib/export/deliver";
 import { formatExportDate } from "@/lib/export/history";
 import type { ExportRecord } from "@/lib/types";
+import { Sheet } from "@/components/sheet";
 
 /**
  * A floor's past exports, newest first, each re-downloadable.
@@ -47,15 +48,8 @@ export function ExportHistorySheet({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
-      onClick={onClose}
-    >
-      <div
-        className="flex max-h-[80vh] w-full max-w-sm flex-col rounded-xl bg-white p-4 dark:bg-neutral-900"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-1 text-sm font-semibold">Export history</div>
+    <Sheet labelledBy="history-title" onClose={onClose}>
+        <h2 id="history-title" className="mb-1 text-base font-semibold">Export history</h2>
         <p className="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
           Each entry re-downloads exactly as it was exported, not as the floor
           reads today.
@@ -86,7 +80,7 @@ export function ExportHistorySheet({
                   type="button"
                   onClick={() => void redownload(r)}
                   disabled={busyId === r.id}
-                  className="min-h-9 shrink-0 rounded-lg bg-neutral-100 px-3 text-xs font-medium disabled:opacity-60 dark:bg-neutral-800"
+                  className="min-h-11 shrink-0 rounded-lg bg-neutral-100 px-3 text-sm font-medium disabled:opacity-60 dark:bg-neutral-800"
                 >
                   {busyId === r.id ? "…" : "Get file"}
                 </button>
@@ -98,11 +92,10 @@ export function ExportHistorySheet({
         <button
           type="button"
           onClick={onClose}
-          className="min-h-11 rounded-lg bg-neutral-100 text-sm font-medium dark:bg-neutral-800"
+          className="min-h-11 shrink-0 rounded-lg bg-neutral-100 text-sm font-medium dark:bg-neutral-800"
         >
           Close
         </button>
-      </div>
-    </div>
+    </Sheet>
   );
 }
