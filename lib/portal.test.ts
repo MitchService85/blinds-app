@@ -108,7 +108,7 @@ describe("buildPortalItems", () => {
   });
 
   it("builds drapery lines with drapery mount wording", () => {
-    const d = { ...defaults, motorized: false, portal: { product: "drapery" as const, fabrics: { LR: "Toronto Flax" } } };
+    const d = { ...defaults, motorized: false, portal: { product: "drapery" as const, stacking: "LEFT STACK", fabrics: { LR: "Toronto Flax" } } };
     const [item] = buildPortalItems(d, [unit], [win("LR", 0, 1600, 1500, { measure_override: "finished", mount_override: "outside" })]);
     expect(field(item, "Measurement / Mount")).toBe("FINISHED (OUTSIDE MOUNT)");
     expect(field(item, "Header Style")).toBe("RIPPLEFOLD");
@@ -117,7 +117,7 @@ describe("buildPortalItems", () => {
   });
 
   it("tags a room named after its unit once, and flags uneven heights", () => {
-    const d = { ...defaults, motorized: false, portal: { product: "drapery" as const, fabrics: { Lobby: "Toronto Flax" } } };
+    const d = { ...defaults, motorized: false, portal: { product: "drapery" as const, stacking: "LEFT STACK", fabrics: { Lobby: "Toronto Flax" } } };
     const lobby = { ...unit, id: "lobby", number: "Lobby" };
     const w = (i: number, extra: Partial<WindowRecord>) =>
       ({ ...win("Lobby", i, 2316, 1872, { measure_override: "finished", mount_override: "outside", ...extra }), unit_id: "lobby" });

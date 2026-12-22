@@ -5,6 +5,7 @@
 // would report phantom changes against a file that was built differently.
 import { sortUnitsForDisplay } from "../unit-sort";
 import type { Floor, Unit, WindowRecord } from "../types";
+import { isDrape } from "../covering";
 import { windowBlindCount, type ExportInput } from "./shared";
 
 export interface BuildInputArgs {
@@ -42,7 +43,9 @@ export function buildExportInput({
       number: u.number,
       status: u.status,
       windows: (windowsByUnit.get(u.id) ?? [])
-        .slice()
+        // The factory workbook is a roller sheet: a drape on it would be built
+        // as a blind. Drapes go through the portal sheet.
+        .filter((w) => !isDrape(w, floor.defaults))
         .sort((a, b) => a.sort_order - b.sort_order)
         .map((w) => ({
           id: w.id,

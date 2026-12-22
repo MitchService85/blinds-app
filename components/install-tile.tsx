@@ -1,7 +1,7 @@
 "use client";
 
 import type { Unit } from "@/lib/types";
-import { countLabel } from "@/lib/export/shared";
+import { coverLabel, type CoverCount } from "@/lib/covering";
 import { Icon } from "@/components/icon";
 import {
   deriveInstallState,
@@ -18,9 +18,7 @@ interface InstallTileProps {
    * the installer can count brackets and hardware off the grid before
    * starting a unit, without opening it (field request).
    */
-  blindCount: number;
-  /** A drapery floor: count drapes, not blinds. */
-  drapery?: boolean;
+  covers: CoverCount;
   /** Open deficiencies in this unit (crew and PM) — block it once installed. */
   openCount?: number;
   /** How many of those a PM raised: a tile with only PM ones reads "⚠ PM". */
@@ -34,7 +32,7 @@ interface InstallTileProps {
 /** Install-mode floor-grid tile — see spec: Install mode. Deliberately a
  * separate component from UnitTile (Measure mode) rather than a shared
  * component with a mode switch, so Measure mode stays exactly untouched. */
-export function InstallTile({ unit, blindCount, drapery = false, openCount = 0, pmCount = 0, onTap }: InstallTileProps) {
+export function InstallTile({ unit, covers, openCount = 0, pmCount = 0, onTap }: InstallTileProps) {
   const state = deriveInstallState(unit, openCount > 0);
   const install = installOf(unit);
   const reason = installTileReason(unit, { open: openCount, pm: pmCount });
@@ -90,9 +88,9 @@ export function InstallTile({ unit, blindCount, drapery = false, openCount = 0, 
       {/* Hardware count, dimmer than the status line so the install state
           still reads first. Skipped on N/A units and on units with nothing
           measured yet — there is no bracket count to carry up there. */}
-      {state !== "na" && blindCount > 0 && (
+      {state !== "na" && covers.blinds + covers.drapes > 0 && (
         <span className="text-[11px] opacity-90">
-          {countLabel(blindCount, drapery)}
+          {coverLabel(covers)}
         </span>
       )}
     </button>

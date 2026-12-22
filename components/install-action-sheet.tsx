@@ -2,10 +2,11 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
-import type { Deficiency, Unit, WindowRecord } from "@/lib/types";
+import type { FloorDefaults, Deficiency, Unit, WindowRecord } from "@/lib/types";
 import { Icon } from "@/components/icon";
 import { blockedOf, installOf, lockedOf } from "./status";
-import { countLabel, windowBlindCount, windowTagLabel } from "@/lib/export/shared";
+import { countCovers, coverLabel } from "@/lib/covering";
+import { windowTagLabel } from "@/lib/export/shared";
 import { deficiencySummary, fixedSummary } from "./window-issue";
 import { deficiencyOpen, inWalkOrder, isCrewIssue } from "@/lib/issues";
 import { PmChip } from "./deficiency-list";
@@ -21,8 +22,8 @@ interface InstallActionSheetProps {
   unit: Unit | null;
   /** The unit's windows — labels the deficiencies on its blinds. */
   windows?: WindowRecord[];
-  /** A drapery floor: count drapes, not blinds. */
-  drapery?: boolean;
+  /** The floor's settings: they say which windows are drapes. */
+  defaults?: FloorDefaults;
   /** Deficiencies recorded in this unit (open and fixed, any blind or none). */
   issues?: Deficiency[];
   /** The unit screen; deficiency rows add `#w-<window id>` to land on the blind. */
@@ -76,7 +77,7 @@ const TONE: Record<ReturnType<typeof statusLine>["tone"], string> = {
 export function InstallActionSheet({
   unit,
   windows,
-  drapery = false,
+  defaults,
   issues: unitIssues,
   unitHref,
   onAction,
@@ -123,13 +124,14 @@ export function InstallActionSheet({
   const label = (d: Deficiency) => {
     if (!d.window_id) return "Whole unit";
     const w = byId.get(d.window_id);
-    return w ? windowTagLabel(w) : "Removed blind";
+    return w ? windowTagLabel(w) : "Removed window";
   };
   const href = (d: Deficiency) => (d.window_id && byId.has(d.window_id) ? `${unitHref}#w-${d.window_id}` : unitHref);
   // Openings vs blinds differ on bays and repeat rows (one 3-panel bay is
   // three blinds, three sets of brackets), so both are worth stating here —
   // this sheet is what the installer opens before starting the unit.
-  const blinds = (windows ?? []).reduce((n, w) => n + windowBlindCount(w), 0);
+  const covers = countCovers(windows ?? [], defaults);
+  const total = covers.blinds + covers.drapes;
   const openings = (windows ?? []).length;
   const status = statusLine(unit, open.length);
   const note = unit.note.trim();
@@ -150,10 +152,10 @@ export function InstallActionSheet({
           <span id="install-sheet-title" className="text-base font-semibold">
             Unit {unit.number}
           </span>
-          {blinds > 0 && (
+          {total > 0 && (
             <span className="text-xs text-neutral-500 dark:text-neutral-400">
-              {countLabel(blinds, drapery)}
-              {openings !== blinds && ` · ${openings} opening${openings === 1 ? "" : "s"}`}
+              {coverLabel(covers)}
+              {openings !== total && ` · ${openings} opening${openings === 1 ? "" : "s"}`}
             </span>
           )}
           <button

@@ -90,6 +90,14 @@ export type StoredMountType = MountType | "inside_tight";
  */
 export type MeasureType = null | "tight" | "finished";
 
+/** The floor settings a drape has. Roll, drive, chain, deduct are blinds only. */
+export interface DraperySettings {
+  measure: MeasureType;
+  mount: MountType;
+  motorized: boolean;
+  extra_note: string;
+}
+
 export interface FloorDefaults {
   /** Reverse roll -> exports as "Rev" */
   roll: boolean;
@@ -123,6 +131,13 @@ export interface FloorDefaults {
   extra_note: string;
   /** Elite portal choices. Absent = never set up; the Portal sheet fills in defaults. */
   portal?: Partial<PortalSpec>;
+  /**
+   * Blinds AND drapes on this floor. Each window then says which it is
+   * (portal_override.product), and drapes take `drapery` below instead of the
+   * blinds' settings. See lib/covering.ts.
+   */
+  mixed?: boolean;
+  drapery?: DraperySettings;
   /** D value shown in export header, e.g. "1/2" */
   d_value: string;
   /** Fabric color codes for the header block */

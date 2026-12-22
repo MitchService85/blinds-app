@@ -6,6 +6,8 @@ import { createFloor, createProject } from "@/lib/db";
 import type { BuildingType, FloorDefaults } from "@/lib/types";
 import { TagChipEditor } from "@/components/tag-chip-editor";
 import { FloorDefaultsForm } from "@/components/floor-defaults-form";
+import { FloorKindPicker } from "@/components/floor-kind-picker";
+import { floorKind, startFloorDefaults } from "@/lib/covering";
 import { BottomBar } from "@/components/bottom-bar";
 import { BackHistoryButton } from "@/components/back-button";
 import { floorSettingParts } from "@/lib/floor-summary";
@@ -15,22 +17,11 @@ import { floorSettingParts } from "@/lib/floor-summary";
 const RESIDENTIAL_CHIPS = ["LR", "BR", "MBR", "K", "STU", "Den", "Bath"];
 const COMMERCIAL_CHIPS = ["Office", "Boardroom", "Reception", "Kitchen", "Corridor"];
 
-function defaultFloorDefaults(): FloorDefaults {
-  return {
-    roll: false,
-    drive: "R",
-    tight: false,
-    measure: null,
-    extra_note: "",
-    d_value: "1/2",
-    color_codes: { mbed: "", liv: "", bed: "", kit: "", stu: "" },
-  };
-}
-
 interface DraftFloor {
   key: string;
   label: string;
-  defaults: FloorDefaults;
+  /** null until "What's on this floor?" is answered. */
+  defaults: FloorDefaults | null;
 }
 
 export default function NewJobPage() {
@@ -41,7 +32,7 @@ export default function NewJobPage() {
   const [chips, setChips] = useState<string[]>(RESIDENTIAL_CHIPS);
   const [chipsTouched, setChipsTouched] = useState(false);
   const [floors, setFloors] = useState<DraftFloor[]>([
-    { key: crypto.randomUUID(), label: "", defaults: defaultFloorDefaults() },
+    { key: crypto.randomUUID(), label: "", defaults: null },
   ]);
   const [saving, setSaving] = useState(false);
   const [editingTags, setEditingTags] = useState(false);
@@ -73,7 +64,7 @@ export default function NewJobPage() {
       {
         key: crypto.randomUUID(),
         label: "",
-        defaults: fs.length > 0 ? { ...fs[fs.length - 1].defaults } : defaultFloorDefaults(),
+        defaults: null,
       },
     ]);
   }
@@ -85,7 +76,7 @@ export default function NewJobPage() {
   }
 
   const canSave =
-    name.trim().length > 0 && floors.length > 0 && floors.every((f) => f.label.trim().length > 0);
+    name.trim().length > 0 && floors.length > 0 && floors.every((f) => f.label.trim().length > 0 && f.defaults);
 
   async function handleSave() {
     if (!canSave || saving) return;
@@ -98,7 +89,7 @@ export default function NewJobPage() {
         tag_chips: chips,
       });
       for (const f of floors) {
-        await createFloor({ project_id: project.id, label: f.label.trim(), defaults: f.defaults });
+        if (f.defaults) await createFloor({ project_id: project.id, label: f.label.trim(), defaults: f.defaults });
       }
       router.push(`/project/${project.id}`);
     } finally {
@@ -221,7 +212,17 @@ export default function NewJobPage() {
                 had measured anything (2026-10-08). Measure and mount say
                 "not noted" out loud while folded — they're the two that cost
                 money when nobody picks them. */}
-            {settingsOpen.has(f.key) ? (
+            <FloorKindPicker
+              value={f.defaults && floorKind(f.defaults)}
+              onPick={(kind) =>
+                updateFloor(f.key, {
+                  // The floors above this one, nearest last.
+                  defaults: startFloorDefaults(kind, floors.slice(0, i).flatMap((x) => x.defaults ?? [])),
+                })
+              }
+            />
+            {f.defaults && <div className="h-3" />}
+            {!f.defaults ? null : settingsOpen.has(f.key) ? (
               <>
                 <FloorDefaultsForm value={f.defaults} onChange={(defaults) => updateFloor(f.key, { defaults })} />
                 <button

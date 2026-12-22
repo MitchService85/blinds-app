@@ -20,22 +20,12 @@ import { listDeficiencies, setDeficiencyStatus } from "@/lib/db";
 import { deficiencyOpen, isCrewIssue } from "@/lib/issues";
 import { windowTagLabel } from "@/lib/export/shared";
 import type { Deficiency } from "@/lib/types";
+import { floorKind, startFloorDefaults } from "@/lib/covering";
+import { FloorKindPicker } from "@/components/floor-kind-picker";
 import { BackButton } from "@/components/back-button";
 import { readPref, writePref } from "@/lib/local-pref";
 import { recallScreen, rememberScreen } from "@/lib/screen-cache";
 import { useRemoteVersion } from "@/lib/sync-events";
-
-function defaultFloorDefaults(): FloorDefaults {
-  return {
-    roll: false,
-    drive: "R",
-    tight: false,
-    measure: null,
-    extra_note: "",
-    d_value: "1/2",
-    color_codes: { mbed: "", liv: "", bed: "", kit: "", stu: "" },
-  };
-}
 
 interface FloorRow {
   floor: Floor;
@@ -100,7 +90,7 @@ export default function ProjectPage() {
   const [floors, setFloors] = useState<FloorRow[]>(remembered?.floors ?? []);
   const [adding, setAdding] = useState(false);
   const [newLabel, setNewLabel] = useState("");
-  const [newDefaults, setNewDefaults] = useState<FloorDefaults>(defaultFloorDefaults());
+  const [newDefaults, setNewDefaults] = useState<FloorDefaults | null>(null);
   const [saving, setSaving] = useState(false);
   const [editingInfo, setEditingInfo] = useState(false);
   const [deficiencies, setDeficiencies] = useState<Deficiency[]>(remembered?.deficiencies ?? []);
@@ -176,12 +166,12 @@ export default function ProjectPage() {
   }, [projectId, remote]);
 
   async function handleAddFloor() {
-    if (!newLabel.trim() || saving) return;
+    if (!newLabel.trim() || !newDefaults || saving) return;
     setSaving(true);
     try {
       await createFloor({ project_id: projectId, label: newLabel.trim(), defaults: newDefaults });
       setNewLabel("");
-      setNewDefaults(defaultFloorDefaults());
+      setNewDefaults(null);
       setAdding(false);
       await refresh();
     } finally {
@@ -341,12 +331,22 @@ export default function ProjectPage() {
               autoFocus
               className="mb-3 min-h-11 w-full rounded-lg border border-neutral-300 px-3 font-medium dark:border-neutral-700 dark:bg-neutral-900"
             />
-            <FloorDefaultsForm value={newDefaults} onChange={setNewDefaults} />
+            {/* Asked every time, never carried over: the answer decides every
+                option below it and every entry screen on the floor. */}
+            <FloorKindPicker
+              value={newDefaults && floorKind(newDefaults)}
+              onPick={(kind) => setNewDefaults(startFloorDefaults(kind, floors.map((r) => r.floor.defaults)))}
+            />
+            {newDefaults && (
+              <div className="mt-4">
+                <FloorDefaultsForm value={newDefaults} onChange={setNewDefaults} />
+              </div>
+            )}
             <div className="mt-3 flex gap-2">
               <button
                 type="button"
                 onClick={handleAddFloor}
-                disabled={!newLabel.trim() || saving}
+                disabled={!newLabel.trim() || !newDefaults || saving}
                 className="min-h-11 flex-1 rounded-lg bg-blue-600 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {saving ? "Adding…" : "Add floor"}
@@ -364,10 +364,7 @@ export default function ProjectPage() {
           <button
             type="button"
             onClick={() => {
-              // Start from the last floor's defaults — same building, same
-              // roll/drive/measure/fabric codes nearly every time.
-              const last = floors[floors.length - 1]?.floor;
-              setNewDefaults(last ? { ...last.defaults } : defaultFloorDefaults());
+              setNewDefaults(null);
               setAdding(true);
             }}
             className="mt-3 min-h-11 w-full rounded-lg bg-neutral-100 text-sm font-medium dark:bg-neutral-800"

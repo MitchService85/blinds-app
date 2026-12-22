@@ -30,7 +30,9 @@ import {
 } from "@/components/status";
 import { FloorDefaultsForm } from "@/components/floor-defaults-form";
 import { triggerSyncIfAvailable } from "@/components/trigger-sync";
-import { countLabel, isDrapery, windowBlindCount, windowTagLabel } from "@/lib/export/shared";
+import { countCovers, coverLabel, floorKind, setFloorKind, windowProduct, type FloorKind } from "@/lib/covering";
+import { FloorKindPicker } from "@/components/floor-kind-picker";
+import { windowTagLabel } from "@/lib/export/shared";
 import { floorSettingParts } from "@/lib/floor-summary";
 import { findDuplicateUnitNumbers, mergeUnits } from "@/lib/merge-units";
 import { BottomBar } from "@/components/bottom-bar";
@@ -162,7 +164,7 @@ export default function FloorPage() {
     // unit it belongs to, beside that unit's own measurement warnings.
     const perUnit = units.map((u) => ({ unit: u, windows: windowsByUnit.get(u.id) ?? [] }));
     const tagSpread = new Map(
-      checkFloorTagSpread(perUnit).map((w) => [w.unit_number, w] as const)
+      checkFloorTagSpread(perUnit, floor?.defaults).map((w) => [w.unit_number, w] as const)
     );
     for (const unit of units) {
       const warnings = checkUnitWindows(unit, windowsByUnit.get(unit.id) ?? [], floor?.defaults);
@@ -390,15 +392,12 @@ export default function FloorPage() {
   async function handleDeleteFloor() {
     if (!floor) return;
     const unitCount = units.filter((u) => !u.deleted).length;
-    const blinds = units.reduce(
-      (n, u) => n + (windowsByUnit.get(u.id) ?? []).reduce((m, w) => m + windowBlindCount(w), 0),
-      0
-    );
+    const covers = countCovers(units.flatMap((u) => windowsByUnit.get(u.id) ?? []), floor.defaults);
     const what =
       unitCount === 0
         ? `Delete "${floor.label}"? It has nothing in it.`
         : `Delete "${floor.label}" and its ${unitCount} unit${unitCount === 1 ? "" : "s"}` +
-          `${blinds > 0 ? ` / ${countLabel(blinds, isDrapery(floor.defaults))}` : ""}? The measurements go with it.`;
+          `${covers.blinds + covers.drapes > 0 ? ` / ${coverLabel(covers)}` : ""}? The measurements go with it.`;
     if (!window.confirm(what)) return;
     await deleteFloor(floor.id);
     triggerSyncIfAvailable();
@@ -593,6 +592,27 @@ export default function FloorPage() {
     await updateFloor(floor.id, { defaults });
   }
 
+  /** Changing what a floor is retypes windows already measured, so say so first. */
+  function handleKindChange(kind: FloorKind) {
+    if (!floor) return;
+    const next = setFloorKind(floor.defaults, kind);
+    const all = units.flatMap((u) => windowsByUnit.get(u.id) ?? []);
+    // Added as a blind or a drape on purpose, so the floor can't stop holding it.
+    const after = countCovers(all, next);
+    const strays = kind === "blinds" ? { ...after, blinds: 0 } : { ...after, drapes: 0 };
+    if (kind !== "both" && strays.blinds + strays.drapes > 0) {
+      window.alert(`This floor has ${coverLabel(strays)} measured. Keep it on Both, or delete those first.`);
+      return;
+    }
+    const changed = all.filter((w) => windowProduct(w, next) !== windowProduct(w, floor.defaults));
+    if (changed.length > 0) {
+      const was = coverLabel(countCovers(changed, floor.defaults));
+      const now = coverLabel(countCovers(changed, next));
+      if (!window.confirm(`${was} already measured here will turn into ${now}. Change it?`)) return;
+    }
+    void handleDefaultsChange(next);
+  }
+
   async function handleOrderNumberChange(orderNumber: string) {
     if (!floor) return;
     setFloor({ ...floor, order_number: orderNumber });
@@ -602,15 +622,15 @@ export default function FloorPage() {
     await updateFloor(floor.id, { order_number: orderNumber });
   }
 
-  /** Total blinds on the floor (each bay panel is one blind) — invoicing quantity. */
-  const blindCount = useMemo(() => {
-    let n = 0;
-    for (const u of units) {
-      if (u.status === "na") continue;
-      for (const w of windowsByUnit.get(u.id) ?? []) n += windowBlindCount(w);
-    }
-    return n;
-  }, [units, windowsByUnit]);
+  /** What's on the floor (each bay panel is one blind) — invoicing quantity. */
+  const covers = useMemo(
+    () =>
+      countCovers(
+        units.filter((u) => u.status !== "na").flatMap((u) => windowsByUnit.get(u.id) ?? []),
+        floor?.defaults
+      ),
+    [units, windowsByUnit, floor?.defaults]
+  );
 
   if (!floor) return <main className="p-4 text-sm text-neutral-500">Loading…</main>;
 
@@ -650,7 +670,7 @@ export default function FloorPage() {
           className="flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 p-3 text-left text-xs dark:border-neutral-800"
         >
           <DefaultsSummary defaults={floor.defaults} />
-          <JobInfoChips orderNumber={floor.order_number ?? ""} blinds={blindCount} drapery={isDrapery(floor.defaults)} />
+          <JobInfoChips orderNumber={floor.order_number ?? ""} count={coverLabel(covers, floorKind(floor.defaults))} />
           <span className="ml-auto shrink-0 text-blue-600">Edit</span>
         </button>
       )}
@@ -674,6 +694,7 @@ export default function FloorPage() {
               className="min-h-12 w-full rounded-lg border border-neutral-300 px-3 dark:border-neutral-700 dark:bg-neutral-900"
             />
           </label>
+          <FloorKindPicker value={floorKind(floor.defaults)} onPick={handleKindChange} />
           <FloorDefaultsForm value={floor.defaults} onChange={handleDefaultsChange} />
 
           {/* Renaming and deleting a floor live here, with its other
@@ -820,8 +841,7 @@ export default function FloorPage() {
                 key={unit.id}
                 unit={unit}
                 windowCount={windowsByUnit.get(unit.id)?.length ?? 0}
-                blindCount={(windowsByUnit.get(unit.id) ?? []).reduce((n, w) => n + windowBlindCount(w), 0)}
-                drapery={isDrapery(floor?.defaults)}
+                covers={countCovers(windowsByUnit.get(unit.id) ?? [], floor.defaults)}
                 href={`/project/${projectId}/floor/${floorId}/unit/${unit.id}`}
                 hasWarning={warningsByUnit.has(unit.id)}
                 onShowWarnings={() =>
@@ -840,8 +860,7 @@ export default function FloorPage() {
               <InstallTile
                 key={unit.id}
                 unit={unit}
-                blindCount={(windowsByUnit.get(unit.id) ?? []).reduce((n, w) => n + windowBlindCount(w), 0)}
-                drapery={isDrapery(floor?.defaults)}
+                covers={countCovers(windowsByUnit.get(unit.id) ?? [], floor.defaults)}
                 openCount={outstanding.get(unit.id)?.open ?? 0}
                 pmCount={outstanding.get(unit.id)?.pm ?? 0}
                 onTap={() => setInstallSheetUnitId(unit.id)}
@@ -1054,7 +1073,7 @@ export default function FloorPage() {
         <InstallActionSheet
           unit={units.find((u) => u.id === installSheetUnitId) ?? null}
           windows={windowsByUnit.get(installSheetUnitId) ?? []}
-          drapery={isDrapery(floor?.defaults)}
+          defaults={floor.defaults}
           issues={deficiencies.filter((d) => d.unit_id === installSheetUnitId)}
           unitHref={`/project/${projectId}/floor/${floorId}/unit/${installSheetUnitId}`}
           onAction={(action) => handleInstallAction(installSheetUnitId, action)}
@@ -1110,10 +1129,10 @@ function UnitNotePanel({
   );
 }
 
-function JobInfoChips({ orderNumber, blinds, drapery }: { orderNumber: string; blinds: number; drapery: boolean }) {
+function JobInfoChips({ orderNumber, count }: { orderNumber: string; count: string }) {
   const chips = [
     orderNumber ? `Order #${orderNumber}` : null,
-    countLabel(blinds, drapery),
+    count,
   ].filter(Boolean) as string[];
   return (
     <>

@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { getFloor, getProject, listUnits, listWindows, updateFloor, upsertWindow } from "@/lib/db";
 import type { Floor, PortalOverride, PortalSpec, Project, Unit, WindowRecord } from "@/lib/types";
+import { countCovers, coverLabel, floorKind } from "@/lib/covering";
 import { BackButton } from "@/components/back-button";
 import { Icon } from "@/components/icon";
 import { triggerSyncIfAvailable } from "@/components/trigger-sync";
-import { buildPortalItems, portalSpec, type PortalItem } from "@/lib/portal";
+import { buildPortalItems, fabricKey, portalSpec, type PortalItem } from "@/lib/portal";
 import * as O from "@/lib/portal-options";
 
 const INPUT =
@@ -95,7 +96,7 @@ export default function PortalSheetPage() {
     const ws = (await Promise.all(us.map((u) => listWindows(u.id)))).flat();
     setProject(p ?? null);
     setFloor(f ?? null);
-    setSettingsOpen((open) => open ?? !f?.defaults.portal);
+    setSettingsOpen((open) => open ?? !Object.keys(f?.defaults.portal ?? {}).some((k) => k !== "product"));
     setUnits(us);
     setWindows(ws);
   }
@@ -114,7 +115,15 @@ export default function PortalSheetPage() {
   if (!project || !floor) return <main className="p-4 text-sm text-neutral-500">Loading…</main>;
 
   const spec = portalSpec(floor.defaults);
-  const rooms = [...new Set(windows.filter((w) => !w.deleted).map((w) => w.tag_base))].sort();
+  // One fabric per room and product: a room can have a shade and a drape.
+  const rooms = [
+    ...new Map(
+      items.map((i) => {
+        const key = fabricKey(spec, i.product, i.tagBase);
+        return [key, [key, i.tagBase, i.product] as const];
+      })
+    ).values(),
+  ].sort((a, b) => a[1].localeCompare(b[1]));
   const products = new Set(items.map((i) => i.product));
   const warningCount = items.reduce((n, i) => n + i.warnings.length, 0);
 
@@ -156,7 +165,7 @@ export default function PortalSheetPage() {
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold">Elite portal sheet</h1>
           <div className="text-sm text-neutral-500">
-            {project.name} · {floor.label} · {items.length} blind{items.length === 1 ? "" : "s"}
+            {project.name} · {floor.label} · {coverLabel(countCovers(windows, floor.defaults), floorKind(floor.defaults))}
           </div>
         </div>
       </header>
@@ -180,36 +189,15 @@ export default function PortalSheetPage() {
         <summary className="cursor-pointer font-semibold">Floor settings</summary>
         <div className="mt-4 flex flex-col gap-4">
           <div>
-            <div className="mb-1 text-xs text-neutral-500">Product</div>
-            <div className="flex overflow-hidden rounded-lg border border-neutral-300 dark:border-neutral-700">
-              {(["roller", "drapery"] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => void patchSpec({ product: p })}
-                  aria-pressed={spec.product === p}
-                  className={`min-h-11 flex-1 text-sm font-medium ${
-                    spec.product === p
-                      ? "bg-blue-600 text-white"
-                      : "bg-white text-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
-                  }`}
-                >
-                  {p === "roller" ? "Roller shades" : "Drapery"}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
             <div className="mb-2 text-sm font-medium">Fabric by room</div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {rooms.map((room) => (
+              {rooms.map(([key, room, product]) => (
                 <FabricInput
-                  key={room}
-                  label={room || "No tag"}
-                  value={spec.fabrics[room] ?? ""}
-                  listId={spec.product === "roller" ? "roller-fabrics" : "drapery-fabrics"}
-                  onChange={(v) => void patchSpec({ fabrics: { ...spec.fabrics, [room]: v } })}
+                  key={key}
+                  label={`${room || "No tag"}${products.size > 1 ? (product === "roller" ? " blinds" : " drapes") : ""}`}
+                  value={spec.fabrics[key] ?? ""}
+                  listId={product === "roller" ? "roller-fabrics" : "drapery-fabrics"}
+                  onChange={(v) => void patchSpec({ fabrics: { ...spec.fabrics, [key]: v } })}
                 />
               ))}
             </div>
@@ -337,12 +325,15 @@ export default function PortalSheetPage() {
               )}
               {editing === item.windowId && (
                 <div className="mt-3 grid grid-cols-1 gap-3 border-t border-neutral-200 pt-3 sm:grid-cols-2 dark:border-neutral-800">
-                  <Choice
-                    label="Product (this window)"
-                    value={o.product ?? ""}
-                    options={["", "roller", "drapery"]}
-                    onChange={(v) => void patchWindow(item.windowId, { product: (v || undefined) as PortalOverride["product"] })}
-                  />
+                  {/* Only where the floor has both: the way to fix one entered as the wrong kind. */}
+                  {floor.defaults.mixed && (
+                    <Choice
+                      label="Blind or drape"
+                      value={item.product}
+                      options={["roller", "drapery"]}
+                      onChange={(v) => void patchWindow(item.windowId, { product: v as PortalOverride["product"] })}
+                    />
+                  )}
                   <FabricInput
                     label={`Fabric (blank = ${item.tagBase || "room"} fabric)`}
                     value={o.fabric ?? ""}

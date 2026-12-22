@@ -10,6 +10,7 @@
 //
 // Kept pure and separate from the JSX so the rules are testable: which
 // badge, for which stored state, is the part that has to be right.
+import { isDrape, windowDefaults } from "./covering";
 import { effectiveMotorized, measureOverrideOf, normalizeMount } from "./export/shared";
 import type { FloorDefaults, WindowRecord } from "./types";
 
@@ -54,7 +55,10 @@ type BadgeWindow = Pick<
   | "portal_override"
 >;
 
-type BadgeDefaults = Pick<FloorDefaults, "drive" | "motorized" | "tight" | "measure" | "mount">;
+type BadgeDefaults = Pick<
+  FloorDefaults,
+  "drive" | "motorized" | "tight" | "measure" | "mount" | "portal" | "mixed" | "drapery"
+>;
 
 const SIDE_WORD = { L: "Left", R: "Right" } as const;
 
@@ -69,16 +73,21 @@ const SIDE_WORD = { L: "Left", R: "Right" } as const;
  * floor still earns a badge, because someone chose it here and that choice
  * should be visible where it was made.
  */
-export function windowBadges(w: BadgeWindow, defaults?: BadgeDefaults): WindowBadge[] {
+export function windowBadges(w: BadgeWindow, floor?: BadgeDefaults): WindowBadge[] {
   const badges: WindowBadge[] = [];
 
+  // A drape and a blind share no options, so a drape shows its stack and
+  // nothing left over from the blind side.
+  const drape = isDrape(w, floor);
+  const defaults = floor && windowDefaults(floor, w);
   const stacking = w.portal_override?.stacking;
-  if (stacking) {
-    const label = { "LEFT STACK": "Stack L", "RIGHT STACK": "Stack R", "CENTRE SPLIT": "Split" }[stacking] ?? "Off-ctr";
+  if (drape && stacking) {
+    const label =
+      { "LEFT STACK": "Stack L", "RIGHT STACK": "Stack R", "CENTRE SPLIT": "Split" }[stacking] ?? "Off-ctr";
     badges.push({ key: "stack", label, title: `Stacks: ${stacking.toLowerCase()}`, tone: "control" });
   }
 
-  if (w.deduct) {
+  if (!drape && w.deduct) {
     badges.push({
       key: "deduct",
       label: w.deduct,
@@ -92,7 +101,7 @@ export function windowBadges(w: BadgeWindow, defaults?: BadgeDefaults): WindowBa
   // off the wall.
   const panels = w.widths.length;
   const perPanel = w.panel_controls?.slice(0, panels) ?? null;
-  if (panels > 1 && perPanel?.some((c) => c === "L" || c === "R")) {
+  if (!drape && panels > 1 && perPanel?.some((c) => c === "L" || c === "R")) {
     const sides = Array.from(
       { length: panels },
       (_, i) => perPanel[i] ?? w.control_override ?? defaults?.drive ?? "R"
@@ -103,7 +112,7 @@ export function windowBadges(w: BadgeWindow, defaults?: BadgeDefaults): WindowBa
       title: `Control side per panel: ${sides.map((s) => SIDE_WORD[s]).join(", ")}`,
       tone: "control",
     });
-  } else if (w.control_override === "L" || w.control_override === "R") {
+  } else if (!drape && (w.control_override === "L" || w.control_override === "R")) {
     badges.push({
       key: "control",
       label: `${w.control_override}C`,
@@ -158,14 +167,14 @@ export function windowBadges(w: BadgeWindow, defaults?: BadgeDefaults): WindowBa
     });
   }
 
-  if (typeof w.chain_length === "number" && w.chain_length > 0) {
+  if (!drape && typeof w.chain_length === "number" && w.chain_length > 0) {
     badges.push({
       key: "chain",
       label: `${w.chain_length}"ch`,
       title: `${w.chain_length}" chain`,
       tone: "chain",
     });
-  } else if (w.longer_chain) {
+  } else if (!drape && w.longer_chain) {
     badges.push({ key: "chain", label: "CH", title: "Longer chain", tone: "chain" });
   }
 

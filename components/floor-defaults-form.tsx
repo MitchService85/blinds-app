@@ -1,7 +1,8 @@
 "use client";
 
 import { effectiveMeasure, effectiveMount, normalizeColorCodes } from "@/lib/export/shared";
-import type { FloorDefaults, MeasureType, MountType } from "@/lib/types";
+import { BLANK_DRAPERY, floorKind } from "@/lib/covering";
+import type { DraperySettings, FloorDefaults, MeasureType, MountType } from "@/lib/types";
 
 interface FloorDefaultsFormProps {
   value: FloorDefaults;
@@ -19,9 +20,116 @@ const COLOR_LABELS: Record<(typeof COLOR_KEYS)[number], string> = {
   stu: "STU (studio / bachelor)",
 };
 
-/** Shared per-floor defaults editor — used by the new job wizard, the project
- * hub's "+ Add floor", and the floor view's defaults bar (see spec). */
+/**
+ * Shared per-floor defaults editor — used by the new job wizard, the project
+ * hub's "+ Add floor", and the floor view's defaults bar (see spec). What the
+ * floor has (components/floor-kind-picker.tsx) decides which options show: a
+ * drapery floor never offers roll, drive, chain or deduct.
+ */
 export function FloorDefaultsForm({ value, onChange }: FloorDefaultsFormProps) {
+  const kind = floorKind(value);
+  if (kind === "drapery") {
+    return (
+      <DraperyFields
+        value={{
+          measure: effectiveMeasure(value),
+          mount: effectiveMount(value),
+          motorized: value.motorized === true,
+          extra_note: value.extra_note,
+        }}
+        onChange={(d) => onChange({ ...value, ...d, tight: d.measure === "tight" })}
+      />
+    );
+  }
+  if (kind === "blinds") return <BlindFields value={value} onChange={onChange} />;
+  return (
+    <div className="flex flex-col gap-6">
+      <section>
+        <h3 className="mb-3 font-semibold">Blinds</h3>
+        <BlindFields value={value} onChange={onChange} />
+      </section>
+      <section className="border-t border-neutral-200 pt-4 dark:border-neutral-800">
+        <h3 className="mb-3 font-semibold">Drapes</h3>
+        <DraperyFields value={value.drapery ?? BLANK_DRAPERY} onChange={(drapery) => onChange({ ...value, drapery })} />
+      </section>
+    </div>
+  );
+}
+
+function Segmented<T extends string | null>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: Array<[T, string]>;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div>
+      <div className="mb-1 text-sm text-neutral-500">{label}</div>
+      <div className="flex overflow-hidden rounded-lg border border-neutral-300 dark:border-neutral-700">
+        {options.map(([v, text]) => (
+          <button
+            key={text}
+            type="button"
+            onClick={() => onChange(v)}
+            aria-pressed={value === v}
+            className={`min-h-11 flex-1 text-sm font-medium ${
+              value === v
+                ? "bg-blue-600 text-white"
+                : "bg-white text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300"
+            }`}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DraperyFields({ value, onChange }: { value: DraperySettings; onChange: (value: DraperySettings) => void }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <Segmented<MeasureType>
+        label="Measure (tight or finished size)"
+        value={value.measure}
+        options={[[null, "Not noted"], ["tight", "Tight"], ["finished", "Finished"]]}
+        onChange={(measure) => onChange({ ...value, measure })}
+      />
+      <Segmented<MountType>
+        label="Mount (where the drape sits)"
+        value={value.mount}
+        options={[[null, "Not noted"], ["inside", "Inside"], ["outside", "Outside"]]}
+        onChange={(mount) => onChange({ ...value, mount })}
+      />
+      <label className="flex min-h-11 items-center gap-3">
+        <input
+          type="checkbox"
+          checked={value.motorized}
+          onChange={(e) => onChange({ ...value, motorized: e.target.checked })}
+          className="h-5 w-5"
+        />
+        <span className="text-sm">Motorized</span>
+      </label>
+      <div>
+        <div className="mb-1 text-sm text-neutral-500">Extra note (applied to every drape)</div>
+        <textarea
+          value={value.extra_note}
+          onChange={(e) => onChange({ ...value, extra_note: e.target.value })}
+          rows={2}
+          className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+        />
+      </div>
+      <p className="text-xs text-neutral-500">Fabric, header, lining and track are on the portal sheet.</p>
+    </div>
+  );
+}
+
+function BlindFields({ value, onChange }: FloorDefaultsFormProps) {
   function patch(partial: Partial<FloorDefaults>) {
     onChange({ ...value, ...partial });
   }
@@ -167,7 +275,7 @@ export function FloorDefaultsForm({ value, onChange }: FloorDefaultsFormProps) {
       </div>
 
       <div>
-        <div className="mb-1 text-sm text-neutral-500">Extra note (applied to every window)</div>
+        <div className="mb-1 text-sm text-neutral-500">Extra note (applied to every blind)</div>
         <textarea
           value={value.extra_note}
           onChange={(e) => patch({ extra_note: e.target.value })}

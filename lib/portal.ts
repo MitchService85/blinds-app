@@ -1,6 +1,7 @@
 // Turns a floor's measurements into Elite e-PIC One portal lines: one entry
 // per blind, fields in the portal's own order and spelling, so the order can
 // be keyed in (or scripted) top to bottom without a phone call.
+import { windowDefaults, windowProduct } from "./covering";
 import { floorToEighth, formatFraction } from "./fractions";
 import {
   effectiveMotorized,
@@ -53,6 +54,14 @@ export function portalSpec(defaults: Pick<FloorDefaults, "portal">): PortalSpec 
   return { ...DEFAULT_PORTAL, ...p, fabrics: { ...(p.fabrics ?? {}) } };
 }
 
+/**
+ * Where a room's fabric is stored. A living room on a mixed floor has a shade
+ * fabric and a drape fabric, so the floor's second product gets its own key.
+ */
+export function fabricKey(spec: Pick<PortalSpec, "product">, product: PortalSpec["product"], tag: string): string {
+  return product === spec.product ? tag : `${product}:${tag}`;
+}
+
 export interface PortalField {
   label: string;
   value: string;
@@ -99,11 +108,11 @@ export function remoteFor(blinds: number): string {
 }
 
 export function buildPortalItems(
-  defaults: FloorDefaults,
+  floor: FloorDefaults,
   units: PortalUnit[],
   windows: WindowRecord[]
 ): PortalItem[] {
-  const spec = portalSpec(defaults);
+  const spec = portalSpec(floor);
   const live = units
     .filter((u) => !u.deleted && u.status !== "na")
     .sort((a, b) => a.sort_order - b.sort_order);
@@ -117,8 +126,8 @@ export function buildPortalItems(
   const roomCount = new Map<string, number>();
   for (const u of live) {
     for (const w of byUnit.get(u.id) ?? []) {
-      if (!effectiveMotorized(defaults, w.motorized_override)) continue;
-      const key = `${u.id}|${w.tag_base}`;
+      if (!effectiveMotorized(windowDefaults(floor, w), w.motorized_override)) continue;
+      const key = `${u.id}|${windowProduct(w, { portal: spec })}|${w.tag_base}`;
       roomCount.set(key, (roomCount.get(key) ?? 0) + w.widths.length * (w.quantity ?? 1));
     }
   }
@@ -130,18 +139,19 @@ export function buildPortalItems(
     const ws = (byUnit.get(u.id) ?? []).sort((a, b) => a.sort_order - b.sort_order);
     for (const w of ws) {
       const o = w.portal_override ?? {};
-      const product = o.product ?? spec.product;
+      const product = windowProduct(w, { portal: spec });
+      const defaults = windowDefaults(floor, w);
       const motorized = effectiveMotorized(defaults, w.motorized_override);
       const measure = windowMeasure(defaults, w.mount_override, w.tight_override, w.measure_override);
       const mount = windowMount(defaults, w.mount_override);
-      const fabric = o.fabric ?? spec.fabrics[w.tag_base] ?? "";
+      const fabric = o.fabric ?? spec.fabrics[fabricKey(spec, product, w.tag_base)] ?? "";
       // A room named after its unit (a "Lobby" unit with Lobby drapes) is tagged
       // once: LOBBY1, not LOBBY-LOBBY1.
       const label = windowTagLabel(w);
       const tag = (
         w.tag_base.toLowerCase() === u.number.toLowerCase() ? label : `${u.number}-${label}`
       ).toUpperCase();
-      const room = `${u.id}|${w.tag_base}`;
+      const room = `${u.id}|${product}|${w.tag_base}`;
 
       w.widths.forEach((width, panel) => {
         const warnings: string[] = [];
@@ -195,6 +205,9 @@ export function buildPortalItems(
           add("Header Style", spec.header_style);
           add("Fabric Fullness", spec.fullness);
           add("Stacking", o.stacking ?? spec.stacking);
+          if (!o.stacking && !floor.portal?.stacking) {
+            warnings.push(`Stack not picked: this says ${spec.stacking.toLowerCase()}`);
+          }
           add("Returns", spec.returns);
           add("Track Model", spec.track);
           add("Mounting Brackets", spec.brackets);
@@ -227,7 +240,7 @@ export function buildPortalItems(
         }
 
         const special = [
-          w.deduct ? `Deduct ${w.deduct === "Dl" ? "left" : w.deduct === "Dr" ? "right" : "both sides"}` : "",
+          w.deduct && product === "roller" ? `Deduct ${w.deduct === "Dl" ? "left" : w.deduct === "Dr" ? "right" : "both sides"}` : "",
           w.note.trim(),
           defaults.extra_note.trim(),
         ].filter(Boolean);

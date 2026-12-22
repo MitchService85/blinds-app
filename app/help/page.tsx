@@ -137,6 +137,7 @@ export default function HelpPage() {
         <Topic id="floor-settings" title="What do Drive R, Tight and Deduct ½ mean?">
           <p>The chips at the top of a floor are its settings, used for every window on it. Tap <b>Edit</b> to change them.</p>
           <ul className="flex list-disc flex-col gap-1 pl-5">
+            <li><b>Blinds / Drapery / Both</b> — asked first when you add a floor. It decides which settings and which measuring screen you get. On a floor with both, each unit has a <b>+ Blind</b> and a <b>+ Drape</b> button.</li>
             <li><b>Drive L / R</b> — which end the drive sits on: the gear, or the spring clutch on models that have one. Not every blind has a control chain, but every one has a drive end.</li>
             <li><b>Tight / Finished</b> — how you measured: tight to the opening (the factory takes its deduction) or the finished blind size.</li>
             <li><b>Inside / Outside</b> — where the blind sits.</li>

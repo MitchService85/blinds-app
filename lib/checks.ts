@@ -5,6 +5,7 @@
 // comparisons false-positive heavily (room sizes genuinely vary) — do not add
 // one without re-running fixtures/generate_seed.py data through it.
 
+import { isDrape, windowDefaults } from "./covering";
 import { effectiveMotorized } from "./export/shared";
 import { formatFraction } from "./fractions";
 import type { FloorDefaults, Unit, WindowRecord } from "./types";
@@ -27,6 +28,10 @@ const MIN_PLAUSIBLE_WIDTH = 12 * 16;
 const MAX_PLAUSIBLE_WIDTH = 160 * 16;
 const MIN_PLAUSIBLE_HEIGHT = 24 * 16;
 const MAX_PLAUSIBLE_HEIGHT = 130 * 16;
+// ponytail: guessed from one job (Arbour's lobby); tune once more drapery is in.
+const MAX_PLAUSIBLE_DRAPE_WIDTH = 400 * 16;
+const MAX_PLAUSIBLE_DRAPE_HEIGHT = 240 * 16;
+const MAX_HEIGHT_SPREAD = 2 * 16;
 
 export interface MeasurementWarning {
   window_id: string;
@@ -49,7 +54,7 @@ export function checkUnitWindows(
    * resolve through the floor — checking only the override misses the
    * documented common case of a whole floor marked motorized.
    */
-  defaults?: Pick<FloorDefaults, "motorized">,
+  defaults?: Pick<FloorDefaults, "motorized" | "portal" | "mixed" | "drapery">,
 ): MeasurementWarning[] {
   const warnings: MeasurementWarning[] = [];
   for (const w of windows) {
@@ -57,9 +62,14 @@ export function checkUnitWindows(
     // Dismissed by hand after a look on site. Side panels genuinely differ on
     // plenty of real bays, so the tech gets to close the loop.
     if (w.checks_ack) continue;
+    // One drape covers a wall, so it runs far wider than any blind (Arbour's
+    // lobby is 154"). Chains and bays don't apply to it either.
+    const drape = isDrape(w, defaults);
+    const maxWidth = drape ? MAX_PLAUSIBLE_DRAPE_WIDTH : MAX_PLAUSIBLE_WIDTH;
+    const maxHeight = drape ? MAX_PLAUSIBLE_DRAPE_HEIGHT : MAX_PLAUSIBLE_HEIGHT;
 
     for (const width of w.widths) {
-      if (width > 0 && (width < MIN_PLAUSIBLE_WIDTH || width > MAX_PLAUSIBLE_WIDTH)) {
+      if (width > 0 && (width < MIN_PLAUSIBLE_WIDTH || width > maxWidth)) {
         warnings.push({
           window_id: w.id,
           unit_number: unit.number,
@@ -70,7 +80,7 @@ export function checkUnitWindows(
     }
     if (
       w.height > 0 &&
-      (w.height < MIN_PLAUSIBLE_HEIGHT || w.height > MAX_PLAUSIBLE_HEIGHT)
+      (w.height < MIN_PLAUSIBLE_HEIGHT || w.height > maxHeight)
     ) {
       warnings.push({
         window_id: w.id,
@@ -80,10 +90,23 @@ export function checkUnitWindows(
       });
     }
 
+    if (drape) {
+      // Floors run out of level by fractions, not by inches.
+      if (w.height > 0 && w.height_right != null && Math.abs(w.height - w.height_right) > MAX_HEIGHT_SPREAD) {
+        warnings.push({
+          window_id: w.id,
+          unit_number: unit.number,
+          tag: tagLabel(w),
+          message: `left height ${formatFraction(w.height)} vs right ${formatFraction(w.height_right)}, double-check both`,
+        });
+      }
+      continue;
+    }
+
     // A motorized shade has no chain. Ordering both is contradictory and the
     // factory has to guess which one the site actually needs.
     const motorized = defaults
-      ? effectiveMotorized(defaults, w.motorized_override)
+      ? effectiveMotorized(windowDefaults(defaults, w), w.motorized_override)
       : w.motorized_override === true;
     const chain = typeof w.chain_length === "number" ? w.chain_length : null;
     if (motorized && chain !== null && chain > 0) {
@@ -144,12 +167,13 @@ const MIN_MULTI_TAG_UNITS = 2;
 
 export function checkFloorTagSpread(
   units: { unit: Pick<Unit, "number">; windows: WindowRecord[] }[],
+  defaults?: Pick<FloorDefaults, "portal">,
 ): MeasurementWarning[] {
   // Untagged windows are the office/zone-run format, not a room — a floor of
   // them has nothing to compare and never trips this.
   const tagged = units.map(({ unit, windows }) => ({
     unit,
-    windows: windows.filter((w) => !w.deleted && w.tag_base !== ""),
+    windows: windows.filter((w) => !w.deleted && w.tag_base !== "" && !isDrape(w, defaults)),
   }));
   const distinctTags = (ws: WindowRecord[]) => new Set(ws.map((w) => w.tag_base));
   const multiTagUnits = tagged.filter((u) => distinctTags(u.windows).size >= 2).length;
@@ -179,10 +203,10 @@ export function checkFloorTagSpread(
 /** Convenience for export: run every unit on a floor. */
 export function checkFloor(
   units: { unit: Pick<Unit, "number">; windows: WindowRecord[] }[],
-  defaults?: Pick<FloorDefaults, "motorized">,
+  defaults?: Pick<FloorDefaults, "motorized" | "portal" | "mixed" | "drapery">,
 ): MeasurementWarning[] {
   return [
     ...units.flatMap(({ unit, windows }) => checkUnitWindows(unit, windows, defaults)),
-    ...checkFloorTagSpread(units),
+    ...checkFloorTagSpread(units, defaults),
   ];
 }

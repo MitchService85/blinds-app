@@ -6,7 +6,7 @@ import Link from "next/link";
 import { isDemoRow, seedDemoIfNeeded } from "@/lib/demo";
 import { db, listProjects } from "@/lib/db";
 import { useSyncStatus } from "@/lib/sync";
-import { isDrapery, windowBlindCount } from "@/lib/export/shared";
+import { countCovers } from "@/lib/covering";
 import type { InvoiceRecord, Project } from "@/lib/types";
 import { formatCents } from "@/lib/pricing";
 import { compareFloorLabels } from "@/lib/floor-copy";
@@ -164,9 +164,11 @@ export default function Home() {
         unitsByFloor.set(u.floor_id, list);
       }
       const outstanding = unitsWithOutstanding(allWindows, openDeficiencies);
-      const blindsByUnit = new Map<string, number>();
+      const windowsByUnit = new Map<string, typeof allWindows>();
       for (const w of allWindows) {
-        blindsByUnit.set(w.unit_id, (blindsByUnit.get(w.unit_id) ?? 0) + windowBlindCount(w));
+        const list = windowsByUnit.get(w.unit_id) ?? [];
+        list.push(w);
+        windowsByUnit.set(w.unit_id, list);
       }
 
       // Signed out you get the sandbox and nothing else; signed in you get
@@ -183,12 +185,14 @@ export default function Home() {
         const floorProgress: FloorProgress[] = (floorsByProject.get(project.id) ?? []).map(
           (floor) => {
             const relevant = (unitsByFloor.get(floor.id) ?? []).filter((u) => u.status !== "na");
-            let blinds = 0;
+            const covers = countCovers(
+              relevant.flatMap((u) => windowsByUnit.get(u.id) ?? []),
+              floor.defaults
+            );
             let installStaged = 0;
             let installDone = 0;
             let installBlocked = 0;
             for (const unit of relevant) {
-              blinds += blindsByUnit.get(unit.id) ?? 0;
               if (isBlocked(unit, outstanding.has(unit.id))) installBlocked++;
               else if (installOf(unit) === "staged") installStaged++;
               else if (installOf(unit) === "done") installDone++;
@@ -197,10 +201,10 @@ export default function Home() {
             return {
               id: floor.id,
               label: floor.label,
-              drapery: isDrapery(floor.defaults),
               done: relevant.filter((u) => u.status === "done").length,
               total: relevant.length,
-              blinds,
+              blinds: covers.blinds,
+              drapes: covers.drapes,
               install: hasInstallActivity
                 ? { staged: installStaged, done: installDone, blocked: installBlocked }
                 : null,

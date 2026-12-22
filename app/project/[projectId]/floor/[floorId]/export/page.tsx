@@ -11,6 +11,7 @@ import { ExportButton } from "@/components/export-button";
 import { Icon } from "@/components/icon";
 import { deliverFile } from "@/lib/export/deliver";
 import { localDateISO } from "@/lib/export/build-input";
+import { countCovers, coverLabel, floorKind } from "@/lib/covering";
 import { windowBlindCount } from "@/lib/export/shared";
 import {
   buildDeficiencyRows,
@@ -109,6 +110,12 @@ export default function ExportPage() {
       ),
     [floors, selected, data]
   );
+  const { drapes } = current
+    ? countCovers(
+        current.units.filter((u) => u.status !== "na").flatMap((u) => current.windowsByUnit.get(u.id) ?? []),
+        current.floor.defaults
+      )
+    : { drapes: 0 };
   const assumed = rows.filter((r) => r.assumed).length;
 
   /** Every blind on a floor — "27 across 74 blinds" on the file. */
@@ -177,12 +184,20 @@ export default function ExportPage() {
         </div>
       </header>
 
+      {/* No factory sheet for a drapery floor: that workbook only knows blinds. */}
+      {floorKind(current.floor.defaults) !== "drapery" && (
       <section className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
         <h2 className="font-semibold">Factory measure sheet</h2>
         <p className="mt-1 mb-3 text-sm text-neutral-500">
-          <b>This is the file the factory builds from.</b> Every window on {current.floor.label} in
+          <b>This is the file the factory builds from.</b> Every blind on {current.floor.label} in
           their own format, one row per panel.
         </p>
+        {drapes > 0 && (
+          <p className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            {coverLabel({ blinds: 0, drapes })} on this floor {drapes === 1 ? "is" : "are"} not on this sheet. Order
+            drapes from the Elite portal sheet below.
+          </p>
+        )}
         <div className="flex flex-wrap items-center justify-end gap-y-2">
           <ExportButton
             projectName={project.name}
@@ -192,12 +207,13 @@ export default function ExportPage() {
           />
         </div>
       </section>
+      )}
 
       <section className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
         <h2 className="font-semibold">Elite portal sheet</h2>
         <p className="mt-1 mb-3 text-sm text-neutral-500">
-          Every blind as the e-PIC One order form asks for it: fabric, cassette, motor, remote,
-          field by field in the portal&apos;s order. Rollers and drapery.
+          Every blind and drape as the e-PIC One order form asks for it: fabric, cassette, motor, remote,
+          field by field in the portal&apos;s order.
         </p>
         <Link
           href={`/project/${projectId}/floor/${floorId}/portal`}

@@ -40,15 +40,8 @@ import { findWallRuns, type WallRun } from "@/lib/wall-runs";
 import { deficiencyOpen, hasLegacyIssue, legacyIssueOpen } from "@/lib/issues";
 import { floorToEighth, formatFraction, totalWidth } from "@/lib/fractions";
 import type { ControlOverride, Deduct, Floor, MeasureOverride, MountType, PortalOverride, Project, Unit, WindowRecord, UnitPhoto } from "@/lib/types";
-import { DEFAULT_PORTAL } from "@/lib/portal";
-
-/** Which way a drape stacks, as the portal's Stacking field spells it. */
-const STACK_OPTIONS: [string, string][] = [
-  ["LEFT STACK", "Left"],
-  ["CENTRE SPLIT", "Centre"],
-  ["RIGHT STACK", "Right"],
-  ["OFF-CENTRE SPLIT", "Off-centre"],
-];
+import { floorKind, isDrape } from "@/lib/covering";
+import { DrapeForm } from "@/components/drape-form";
 import { Keypad, usePrecision } from "@/components/keypad";
 import {
   measureOverrideOf as sharedMeasureOverrideOf,
@@ -92,11 +85,11 @@ interface DraftWindow {
   deduct: Deduct;
   longer_chain: boolean;
   note: string;
-  /** Portal choices for this window (drapes: which way it stacks). */
+  /** Whether this is a blind or a drape (floors with both), and a drape's stack. */
   portal_override: PortalOverride | null;
 }
 
-function blankDraft(): DraftWindow {
+function blankDraft(product?: PortalOverride["product"]): DraftWindow {
   return {
     id: null,
     tag_base: null,
@@ -114,8 +107,43 @@ function blankDraft(): DraftWindow {
     deduct: null,
     longer_chain: false,
     note: "",
-    portal_override: null,
+    portal_override: product ? { product } : null,
   };
+}
+
+/**
+ * A row holding nothing but a tag. Every field a tech can set must appear
+ * here: anything missing makes a row holding only that field read as "empty"
+ * and get deleted on back-out — permanent data loss, and the tombstone syncs
+ * to the other phone. (chain/motorized/tight/panel controls were missed when
+ * added.)
+ */
+function isEmptyDraft(d: DraftWindow): boolean {
+  return (
+    d.widths.every((w) => w === 0) &&
+    d.height === 0 &&
+    d.height_right === null &&
+    !d.portal_override?.stacking &&
+    d.quantity === 1 &&
+    !d.note &&
+    !d.deduct &&
+    !d.longer_chain &&
+    !d.control_override &&
+    !d.mount_override &&
+    d.measure_override === null &&
+    d.chain_length === null &&
+    d.motorized_override === null &&
+    d.panel_controls.every((c) => c == null) &&
+    !d.checks_ack
+  );
+}
+
+/** Delete a tag-only row. Problems are set from the list, not the draft, so
+ * the stored row is checked first or a problem on it would be lost silently. */
+async function dropIfEmpty(d: DraftWindow) {
+  if (!d.id || !isEmptyDraft(d)) return;
+  const row = await getWindow(d.id);
+  if (row && !hasLegacyIssue(row)) await deleteWindow(d.id);
 }
 
 /**
@@ -209,7 +237,7 @@ export default function WindowEntryPage() {
    * zone runs stay tap-free.
    */
   const [entryOpen, setEntryOpen] = useState<boolean | null>(null);
-  const [activeField, setActiveField] = useState<number | "height" | "height_right">(0);
+  const [activeField, setActiveField] = useState<number | "height" | "height_right" | "stack">(0);
   const [precision, setPrecision] = usePrecision();
   const [error, setError] = useState<string | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
@@ -332,7 +360,9 @@ export default function WindowEntryPage() {
       if (cancelled) return;
       own.sort((a, b) => a.sort_order - b.sort_order);
       setWindows(own);
-      setEntryOpen((prev) => (prev === null ? own.length === 0 : prev));
+      // With both on the floor there is no form to open until "+ Blind" or
+      // "+ Drape" is tapped.
+      setEntryOpen((prev) => (prev === null ? own.length === 0 && !f.defaults.mixed : prev));
 
       void listPhotos(u.id).then((ph) => {
         if (!cancelled) setPhotos(ph);
@@ -390,36 +420,7 @@ export default function WindowEntryPage() {
   // else ever entered) if the user navigates away mid-edit.
   useEffect(() => {
     return () => {
-      const d = draftRef.current;
-      // Every field a tech can set must appear here: anything missing makes a
-      // row holding only that field read as "empty" and get deleted on
-      // back-out — permanent data loss, and the tombstone syncs to the other
-      // phone. (chain/motorized/tight/panel controls were missed when added.)
-      const isEmpty =
-        d.id &&
-        d.widths.every((w) => w === 0) &&
-        d.height === 0 &&
-        d.quantity === 1 &&
-        !d.note &&
-        !d.deduct &&
-        !d.longer_chain &&
-        !d.control_override &&
-        !d.mount_override &&
-        d.measure_override === null &&
-        d.chain_length === null &&
-        d.motorized_override === null &&
-        d.panel_controls.every((c) => c == null) &&
-        !d.checks_ack;
-      if (isEmpty) {
-        // Issue fields are set from the window list, not the entry draft, so
-        // the draft can't see them — check the stored row before deleting,
-        // or backing out of an issue-only row would silently lose the issue.
-        const id = d.id!;
-        void (async () => {
-          const row = await getWindow(id);
-          if (row && !hasLegacyIssue(row)) await deleteWindow(id);
-        })();
-      }
+      void dropIfEmpty(draftRef.current);
     };
   }, []);
 
@@ -440,7 +441,9 @@ export default function WindowEntryPage() {
   }
 
   function findPrefillHeight(tag: string): number {
-    const matches = floorWindows.filter((w) => w.tag_base === tag && w.height > 0);
+    const matches = floorWindows.filter(
+      (w) => w.tag_base === tag && w.height > 0 && !isDrape(w, floor?.defaults)
+    );
     if (matches.length === 0) return 0;
     matches.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
     return matches[0].height;
@@ -554,7 +557,9 @@ export default function WindowEntryPage() {
       return;
     }
 
-    const height = draft.height || findPrefillHeight(tag);
+    // Only blinds borrow a height from the same room elsewhere: a drape has
+    // two, and taping one drop is no trouble next to ordering the wrong one.
+    const height = draft.height || (isDrape(draft, floor?.defaults) ? 0 : findPrefillHeight(tag));
     // Every draft field must be persisted here, mirroring the lazy-create in
     // patchDraft: options set BEFORE the tag is picked (quantity, chain,
     // motorized, mount/tight, per-panel controls) live only in the draft at
@@ -673,11 +678,40 @@ export default function WindowEntryPage() {
       // Full entry reset, keypad included: without the draftSeq bump the
       // keypad keeps the deleted window's digit buffer and the next tap
       // appends to it, committing a corrupted width into the blank draft.
-      setDraft(blankDraft());
+      setDraft(blankDraft(draft.portal_override?.product));
       setActiveField(0);
       setNoteOpen(false);
       setDraftSeq((n) => n + 1);
     }
+  }
+
+  /** Open the form on a new window. On a floor with both, `product` says which form. */
+  function startAdd(product?: PortalOverride["product"]) {
+    setDraft({ ...blankDraft(product), tag_base: project?.building_type === "commercial" ? "" : null });
+    setTagChosen(true);
+    setHeightCarried(false);
+    setSavedCheck(null);
+    setError(null);
+    setActiveField(0);
+    setNoteOpen(false);
+    setMoreOpen(false);
+    setDraftSeq((n) => n + 1);
+    setEntryOpen(true);
+    requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+  }
+
+  /** Back to the list, where "+ Blind" and "+ Drape" are. */
+  async function closeEntry() {
+    await writeQueueRef.current;
+    const d = draftRef.current;
+    setEditFromList(false);
+    setError(null);
+    setDraft(blankDraft());
+    setDraftSeq((n) => n + 1);
+    setEntryOpen(false);
+    await dropIfEmpty(d);
+    await syncUnitTagIndices(unitId);
+    await refreshWindows();
   }
 
   function loadForEdit(w: WindowRecord) {
@@ -728,6 +762,7 @@ export default function WindowEntryPage() {
   }
 
   function handleSaveNext() {
+    const drape = isDrape(draft, floor?.defaults);
     if (draft.tag_base === null) {
       setError("Pick a tag — or No tag.");
       return;
@@ -741,8 +776,13 @@ export default function WindowEntryPage() {
     if (draft.height <= 0) {
       // Put the keypad on the missing field: the usual first-window slip is
       // typing the width and going straight to Save.
-      setError("Enter a height — the keypad is on Height now.");
+      setError(`Enter a height — the keypad is on ${drape ? "Height L" : "Height"} now.`);
       setActiveField("height");
+      return;
+    }
+    if (drape && !draft.portal_override?.stacking) {
+      setError("Pick the stack: Left, Split or Right.");
+      setActiveField("stack");
       return;
     }
     setError(null);
@@ -797,7 +837,8 @@ export default function WindowEntryPage() {
       deduct: null,
       longer_chain: false,
       note: "",
-      portal_override: null,
+      // The next one is the same kind; its stack is picked fresh.
+      portal_override: draft.portal_override?.product ? { product: draft.portal_override.product } : null,
     });
     setActiveField(0);
     setNoteOpen(false);
@@ -976,10 +1017,12 @@ export default function WindowEntryPage() {
     return windowLabels.get(w.id) ?? w.tag_base;
   }
   const activeIsHeight = typeof activeField === "string";
-  const isDrape = (draft.portal_override?.product ?? floor?.defaults.portal?.product) === "drapery";
-  /** Drapes get a right-side height too: a long drop is taped at both ends. */
-  const showRightHeight = isDrape || draft.height_right != null;
-  const stack = draft.portal_override?.stacking ?? floor?.defaults.portal?.stacking ?? DEFAULT_PORTAL.stacking;
+  /** A drape gets its own form (components/drape-form.tsx); nothing on the blind one applies to it. */
+  const drape = isDrape(draft, floor?.defaults);
+  const mixed = floor?.defaults.mixed === true;
+  const kind = floorKind(floor?.defaults);
+  /** What the buttons call one: "blind" only where it has to be told from a drape. */
+  const noun = drape ? "drape" : mixed ? "blind" : "window";
 
   // Problems tied to a blind show under that blind; the rest (a PM's note on
   // the unit as a whole, or a blind since deleted) show in one list up top.
@@ -1024,7 +1067,7 @@ export default function WindowEntryPage() {
   // same way a multi-panel window is. Uses the draft's live values so the
   // total moves as the window being edited does.
   const wallRuns = findWallRuns(
-    windows.map((w) =>
+    windows.filter((w) => !isDrape(w, floor?.defaults)).map((w) =>
       w.id === draft.id
         ? { ...w, tag_base: draft.tag_base ?? w.tag_base, deduct: draft.deduct, widths: draft.widths }
         : w
@@ -1056,7 +1099,7 @@ export default function WindowEntryPage() {
       ? [
           ...checkUnitWindows(unit, windows, floor?.defaults),
           ...(reviewing
-            ? checkFloorTagSpread([...siblingGroups, { unit, windows }]).filter((w) =>
+            ? checkFloorTagSpread([...siblingGroups, { unit, windows }], floor?.defaults).filter((w) =>
                 windows.some((own) => own.id === w.window_id)
               )
             : []),
@@ -1290,6 +1333,39 @@ export default function WindowEntryPage() {
 
       {entryOpen && (
         <>
+      {mixed && (
+        // One row carrying what the line under the tags says elsewhere: a
+        // second row here pushed the fraction keys under the Save bar.
+        <div className="-my-1 flex items-center gap-3">
+          <div
+            className={`flex min-h-11 min-w-0 flex-1 flex-col justify-center ${
+              tagCarried
+                ? "rounded-lg border border-amber-400 bg-amber-50 px-2 text-amber-900 dark:border-amber-600 dark:bg-amber-950 dark:text-amber-200"
+                : ""
+            }`}
+          >
+            <h2 className="text-base leading-tight font-semibold">
+              {editFromList ? "Edit" : "New"} {noun}
+            </h2>
+            {draft.tag_base !== null && (
+              <span className="truncate text-xs">
+                {tagCarried && <>Still {draft.tag_base}, </>}
+                {editFromList ? "" : "saves as "}
+                <span className="font-mono font-semibold">
+                  {draft.tag_base === "" ? unit.number : `${unit.number}-${previewLabel()}`}
+                </span>
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => void closeEntry()}
+            className="min-h-11 rounded-lg bg-neutral-100 px-4 text-sm font-medium dark:bg-neutral-800"
+          >
+            Back to list
+          </button>
+        </div>
+      )}
       {/* One scrolling row, never a wrap: a second row of chips is what pushed
           the fraction keys under the Save bar on a 375x812 phone. */}
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none]">
@@ -1323,7 +1399,8 @@ export default function WindowEntryPage() {
           </button>
         ))}
       </div>
-      {draft.tag_base !== null &&
+      {!mixed &&
+        draft.tag_base !== null &&
         (tagCarried ? (
           /* The room is the one thing here that no measurement can catch
              later: a wrong width looks wrong, a bedroom labelled LR looks
@@ -1380,6 +1457,35 @@ export default function WindowEntryPage() {
         </div>
       )}
 
+      {drape ? (
+        <DrapeForm
+          values={{
+            width: draft.widths[0] ?? 0,
+            height: draft.height,
+            height_right: draft.height_right,
+            stacking: draft.portal_override?.stacking ?? null,
+            note: draft.note,
+          }}
+          field={typeof activeField === "number" ? "width" : activeField}
+          heightCarried={heightCarried}
+          draftSeq={draftSeq}
+          onField={(field) => {
+            setActiveField(field === "width" ? 0 : field);
+            if (field === "height" || field === "height_right") setHeightCarried(false);
+          }}
+          onChange={({ width, stacking, ...rest }) => {
+            setError(null);
+            patchDraft({
+              ...rest,
+              ...(width !== undefined && { widths: [width] }),
+              ...(stacking !== undefined && {
+                portal_override: { ...draft.portal_override, stacking: stacking ?? undefined },
+              }),
+            });
+          }}
+        />
+      ) : (
+      <>
       <div className="flex overflow-hidden rounded-lg border border-neutral-300 dark:border-neutral-700">
         <button
           type="button"
@@ -1417,25 +1523,6 @@ export default function WindowEntryPage() {
             </span>
           )}
         </button>
-        {showRightHeight && (
-          <button
-            type="button"
-            onClick={() => {
-              setActiveField("height_right");
-              setHeightCarried(false);
-            }}
-            className={`min-h-11 flex-1 text-sm font-medium ${
-              activeField === "height_right" ? "bg-blue-600 text-white" : "bg-white dark:bg-neutral-900"
-            }`}
-          >
-            R height
-            {draft.height_right != null && (
-              <span className="ml-1.5 font-mono font-semibold">
-                {formatFraction(floorToEighth(draft.height_right))}
-              </span>
-            )}
-          </button>
-        )}
       </div>
 
       {/* Stays in Height mode, dimmed: hiding it moved the keypad by almost
@@ -1501,45 +1588,14 @@ export default function WindowEntryPage() {
         // window is loaded, and which field/panel within it — so the keypad
         // always seeds its digit buffer fresh instead of reconciling stale
         // typing state against a different value (see Keypad's docstring).
-        key={`${draftSeq}-${activeIsHeight ? activeField : `width-${activeField}`}`}
-        valueSixteenths={
-          activeField === "height"
-            ? draft.height
-            : activeField === "height_right"
-              ? (draft.height_right ?? 0)
-              : (draft.widths[activeField] ?? 0)
-        }
-        onChange={(v) =>
-          activeField === "height"
-            ? patchDraft({ height: v })
-            : activeField === "height_right"
-              ? patchDraft({ height_right: v || null })
-              : setPanelWidth(activeField, v)
-        }
+        key={`${draftSeq}-${activeIsHeight ? "height" : `width-${activeField}`}`}
+        valueSixteenths={typeof activeField === "number" ? (draft.widths[activeField] ?? 0) : draft.height}
+        onChange={(v) => (typeof activeField === "number" ? setPanelWidth(activeField, v) : patchDraft({ height: v }))}
         precision={precision}
         onPrecisionChange={setPrecision}
       />
 
       <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
-        {isDrape && (
-          <div>
-            <div className="mb-1 text-xs text-neutral-500">Stack</div>
-            <div className="flex overflow-hidden rounded-lg border border-neutral-300 dark:border-neutral-700">
-              {STACK_OPTIONS.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => patchDraft({ portal_override: { ...draft.portal_override, stacking: value } })}
-                  className={`min-h-11 flex-1 text-sm font-medium ${
-                    stack === value ? "bg-blue-600 text-white" : "bg-white dark:bg-neutral-900"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         <div>
           <div className="mb-1 text-xs text-neutral-500">Deduct</div>
           <div className="flex overflow-hidden rounded-lg border border-neutral-300 dark:border-neutral-700">
@@ -1806,6 +1862,8 @@ export default function WindowEntryPage() {
         </>
         )}
       </div>
+      </>
+      )}
 
       {!unit.note && !unitNoteOpen && (
       <button
@@ -1844,7 +1902,7 @@ export default function WindowEntryPage() {
               ? `✓ Saved ${lastSaved}`
               : editFromList
                 ? "Done — back to the list"
-                : "Save · next window"}
+                : `Save · next ${noun}`}
           </button>
         </div>
       </BottomBar>
@@ -1904,13 +1962,15 @@ export default function WindowEntryPage() {
             <BlindIssues
               issues={unitLevelDeficiencies}
               windowId={null}
-              placeLabel={(d) => (d.window_id ? "Blind since deleted" : null)}
+              placeLabel={(d) => (d.window_id ? "Since deleted" : null)}
               {...issueHandlers}
             />
           </div>
         )}
 
-        <h2 className="text-sm font-semibold text-neutral-500">This unit&apos;s windows</h2>
+        <h2 className="text-sm font-semibold text-neutral-500">
+          This unit&apos;s {kind === "both" ? "blinds and drapes" : kind === "drapery" ? "drapes" : "windows"}
+        </h2>
         {windowWarnings.size > 0 && (
           <div className="flex items-start gap-2 rounded-lg border border-neutral-300 bg-neutral-50 p-2 text-xs text-neutral-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
             <RulerIcon className="mt-px text-neutral-500" />
@@ -1947,12 +2007,18 @@ export default function WindowEntryPage() {
                   than truncating — a bay can legitimately carry five. */}
               <div className="flex flex-wrap items-center gap-1.5 font-medium">
                 {displayLabelFor(w)}
+                {/* Said out loud wherever a floor could hold either. */}
+                {(mixed || isDrape(w, floor?.defaults) !== (kind === "drapery")) && (
+                  <span className="rounded bg-neutral-200 px-1.5 py-0.5 text-[11px] font-semibold dark:bg-neutral-700">
+                    {isDrape(w, floor?.defaults) ? "Drape" : "Blind"}
+                  </span>
+                )}
                 <WindowBadges window={w} defaults={floor?.defaults} />
               </div>
               <div className="text-neutral-500">
                 {w.widths.map((width) => formatFraction(floorToEighth(width))).join(" + ")} ×{" "}
                 {formatFraction(floorToEighth(w.height))}
-                {w.height_right != null && ` / ${formatFraction(floorToEighth(w.height_right))}`}
+                {isDrape(w, floor?.defaults) && w.height_right != null && ` / ${formatFraction(floorToEighth(w.height_right))}`}
                 {(w.quantity ?? 1) > 1 && (
                   <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                     ×{w.quantity}
@@ -2044,13 +2110,19 @@ export default function WindowEntryPage() {
               </div>
             )}
             <div className="flex w-full gap-2">
-              <button
-                type="button"
-                onClick={() => setEntryOpen(true)}
-                className="min-h-14 flex-1 rounded-xl bg-blue-600 text-base font-semibold text-white shadow-lg active:bg-blue-700"
-              >
-                + Add window
-              </button>
+              {(mixed
+                ? ([["roller", "+ Blind"], ["drapery", "+ Drape"]] as const)
+                : ([[undefined, kind === "drapery" ? "+ Add drape" : "+ Add window"]] as const)
+              ).map(([product, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => startAdd(product)}
+                  className="min-h-14 flex-1 rounded-xl bg-blue-600 px-2 text-base font-semibold text-white shadow-lg active:bg-blue-700"
+                >
+                  {label}
+                </button>
+              ))}
               {/* Measuring only: once the unit is in the install phase its
                   state belongs to the install tiles. */}
               {unit.status === "active" && installOf(unit) === null && windows.length > 0 && (

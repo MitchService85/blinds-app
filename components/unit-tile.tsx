@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import Link from "next/link";
 import type { Unit, UnitStatus } from "@/lib/types";
-import { countLabel } from "@/lib/export/shared";
+import { coverLabel, type CoverCount } from "@/lib/covering";
 import { deriveUnitState, UNIT_STATE_TILE_CLASSES } from "./status";
 
 interface UnitTileProps {
@@ -12,9 +12,7 @@ interface UnitTileProps {
   /** Openings on this unit (rows), used for the not-started / in-progress state. */
   windowCount: number;
   /** Blinds ordered: panels x quantity. Cleveland's L12 is 1 opening, 13 blinds. */
-  blindCount: number;
-  /** A drapery floor: count drapes, not blinds. */
-  drapery?: boolean;
+  covers: CoverCount;
   href: string;
   /** True when lib/checks.ts flagged anything on this unit. */
   hasWarning: boolean;
@@ -48,8 +46,7 @@ const MENU_HEIGHT_PX = 230;
 export function UnitTile({
   unit,
   windowCount,
-  blindCount,
-  drapery = false,
+  covers,
   href,
   hasWarning,
   onShowWarnings,
@@ -137,8 +134,8 @@ export function UnitTile({
         <span className="text-[11px] opacity-80">
           {state === "na"
             ? "N/A"
-            : blindCount > 0
-              ? countLabel(blindCount, drapery)
+            : covers.blinds + covers.drapes > 0
+              ? coverLabel(covers)
               : "—"}
         </span>
       </Link>
